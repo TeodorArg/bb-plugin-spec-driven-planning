@@ -1,0 +1,225 @@
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -346,6 +346,7 @@
+ 	hideEmptyColumns?: boolean;
+ 	remoteOperations?: boolean;
+ 	autoCommit?: boolean;
++	requireTaskMetadata?: boolean;
+ 	/** Disable all Git integration for filesystem-only projects. */
+ 	filesystemOnly?: boolean;
+ 	zeroPaddedIds?: number;
+--- a/src/file-system/operations.ts
++++ b/src/file-system/operations.ts
+@@ -29,6 +29,8 @@
+ 	idForFilename,
+ 	normalizeId,
+ } from "../utils/prefix-config.ts";
++import { resolveMilestoneInputForStorage } from "../utils/milestone-storage.ts";
++import { resolvePriorityValue } from "../utils/priority-config.ts";
+ import { matchesProjectFilter } from "../utils/project-config.ts";
+ import { normalizeStatusSet, statusMatchesSet } from "../utils/status-filter.ts";
+ import { withoutVacatedTaskLinks } from "../utils/task-links.ts";
+@@ -54,6 +56,8 @@
+ 		completedDir?: string;
+ 	};
+ }
++
++export class TaskMetadataError extends Error {}
+ 
+ interface CreateLockOptions {
+ 	required?: boolean;
+@@ -780,7 +784,39 @@
+ 		return (await this.resolveTaskWriteTarget(task, isDraft)).filePath;
+ 	}
+ 
++	private async validateTaskMetadata(task: Task): Promise<void> {
++		const config = await this.loadConfig();
++		if (!config?.requireTaskMetadata) return;
++
++		if (!task.assignee?.some((assignee) => assignee.trim())) {
++			throw new TaskMetadataError("Assign an owner before saving the task.");
++		}
++		if (!resolvePriorityValue(task.priority, config)) {
++			throw new TaskMetadataError("Select a configured priority before saving the task.");
++		}
++		if (!task.labels?.length || task.labels.some((label) => !config.labels.includes(label))) {
++			throw new TaskMetadataError("Use at least one label from the project catalog before saving the task.");
++		}
++
++		const milestone = task.milestone?.trim();
++		if (!milestone) {
++			if (!/^Owner milestone exception:[^\S\r\n]*\S/m.test(task.implementationNotes ?? "")) {
++				throw new TaskMetadataError(
++					"Select a milestone or record Owner milestone exception: <approval reference> in Notes.",
++				);
++			}
++			return;
++		}
++
++		const [active, archived] = await Promise.all([this.listMilestones(), this.listArchivedMilestones()]);
++		const id = resolveMilestoneInputForStorage(milestone, active, archived);
++		if (![...active, ...archived].some((item) => item.id === id)) {
++			throw new TaskMetadataError(`Milestone "${milestone}" does not exist or is ambiguous.`);
++		}
++	}
++
+ 	async saveTask(task: Task): Promise<string> {
++		await this.validateTaskMetadata(task);
+ 		const { id: taskId, filename, filePath: filepath } = await this.resolveTaskWriteTarget(task);
+ 		const prefix = extractAnyPrefix(taskId) ?? "task";
+ 		const tasksDir = await this.getTasksDir();
+@@ -1209,7 +1245,7 @@
+ 				return true;
+ 			});
+ 		} catch (error) {
+-			if (isCreateLockError(error) || isAmbiguousTaskIdError(error)) {
++			if (isCreateLockError(error) || isAmbiguousTaskIdError(error) || error instanceof TaskMetadataError) {
+ 				throw error;
+ 			}
+ 			return false;
+@@ -2167,6 +2203,9 @@
+ 				case "auto_commit":
+ 					config.autoCommit = value.toLowerCase() === "true";
+ 					break;
++				case "require_task_metadata":
++					config.requireTaskMetadata = value.toLowerCase() === "true";
++					break;
+ 				case "filesystem_only":
+ 				case "filesystemOnly":
+ 					config.filesystemOnly = value.toLowerCase() === "true";
+@@ -2217,6 +2256,7 @@
+ 			defaultPort: config.defaultPort,
+ 			remoteOperations: config.remoteOperations,
+ 			autoCommit: config.autoCommit,
++			requireTaskMetadata: config.requireTaskMetadata,
+ 			filesystemOnly: config.filesystemOnly,
+ 			zeroPaddedIds: config.zeroPaddedIds,
+ 			bypassGitHooks: config.bypassGitHooks,
+@@ -2257,6 +2297,9 @@
+ 			...(config.defaultPort ? [`default_port: ${config.defaultPort}`] : []),
+ 			...(typeof config.remoteOperations === "boolean" ? [`remote_operations: ${config.remoteOperations}`] : []),
+ 			...(typeof config.autoCommit === "boolean" ? [`auto_commit: ${config.autoCommit}`] : []),
++			...(typeof config.requireTaskMetadata === "boolean"
++				? [`require_task_metadata: ${config.requireTaskMetadata}`]
++				: []),
+ 			...(typeof config.filesystemOnly === "boolean" ? [`filesystem_only: ${config.filesystemOnly}`] : []),
+ 			...(typeof config.zeroPaddedIds === "number" ? [`zero_padded_ids: ${config.zeroPaddedIds}`] : []),
+ 			...(typeof config.bypassGitHooks === "boolean" ? [`bypass_git_hooks: ${config.bypassGitHooks}`] : []),
+--- a/src/core/backlog.ts
++++ b/src/core/backlog.ts
+@@ -9,6 +9,7 @@
+ 	isConfigValueError,
+ 	isCreateLockError,
+ 	newTaskLockError,
++	TaskMetadataError,
+ } from "../file-system/operations.ts";
+ import { type GitBranchTip, type GitIndexEntry, GitOperations } from "../git/operations.ts";
+ import { parseFrontmatter } from "../markdown/frontmatter.ts";
+@@ -3551,7 +3552,7 @@
+ 			} catch (error) {
+ 				// A missing draft is the only thing "false" may mean here; a config value Backlog refuses to
+ 				// read must not be reported as a draft that does not exist.
+-				if (isCreateLockError(error) || isConfigValueError(error)) {
++				if (isCreateLockError(error) || isConfigValueError(error) || error instanceof TaskMetadataError) {
+ 					throw error;
+ 				}
+ 				return false;
+--- a/src/server/index.ts
++++ b/src/server/index.ts
+@@ -10,7 +10,7 @@
+ import type { SearchService } from "../core/search-service.ts";
+ import { getTaskStatistics } from "../core/statistics.ts";
+ import { loadTaskDetail } from "../core/task-detail.ts";
+-import { isCreateLockError, isTaskLockError } from "../file-system/operations.ts";
++import { isCreateLockError, isTaskLockError, TaskMetadataError } from "../file-system/operations.ts";
+ import { BacklogToolError } from "../mcp/errors/mcp-errors.ts";
+ import { MilestoneHandlers } from "../mcp/tools/milestones/handlers.ts";
+ import {
+@@ -1590,6 +1590,9 @@
+ 			}
+ 			return Response.json({ success: true });
+ 		} catch (error) {
++			if (error instanceof TaskMetadataError) {
++				return Response.json({ error: error.message }, { status: 400 });
++			}
+ 			console.error("Error promoting draft:", error);
+ 			if (isCreateLockError(error) || isAmbiguousIdError(error) || isTaskLockError(error)) {
+ 				return Response.json({ error: error.message }, { status: 409 });
+--- /dev/null
++++ b/src/test/task-metadata.test.ts
+@@ -0,0 +1,75 @@
++import { afterEach, beforeEach, expect, test } from "bun:test";
++import { mkdtemp, rm } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Core } from "../core/backlog.ts";
++import { FileSystem } from "../file-system/operations.ts";
++
++let directory: string;
++let core: Core;
++let filesystem: FileSystem;
++let milestone: string;
++
++beforeEach(async () => {
++	directory = await mkdtemp(join(tmpdir(), "backlog-task-metadata-"));
++	filesystem = new FileSystem(directory);
++	await filesystem.ensureBacklogStructure();
++	await filesystem.saveConfig({
++		projectName: "Example Project",
++		statuses: ["Backlog", "To Do", "In Progress", "Blocked", "Done"],
++		labels: ["tooling", "docs", "testing"],
++		priorities: ["High", "Medium", "Low"],
++		defaultAssignee: ["@coordinator"],
++		dateFormat: "yyyy-mm-dd",
++		requireTaskMetadata: true,
++		autoCommit: false,
++		filesystemOnly: true,
++	});
++	milestone = (await filesystem.createMilestone("Validate Backlog task metadata")).id;
++	core = new Core(directory);
++});
++
++afterEach(async () => {
++	await rm(directory, { recursive: true, force: true });
++});
++
++test("metadata is required when a task is created or updated", async () => {
++	const base = { title: "Require complete Backlog task metadata", labels: ["tooling"], priority: "High", milestone };
++	await expect(core.createTaskFromInput({ ...base, assignee: [] })).rejects.toThrow("Assign an owner");
++	await expect(core.createTaskFromInput({ ...base, priority: undefined })).rejects.toThrow("configured priority");
++	await expect(core.createTaskFromInput({ ...base, labels: ["unlisted"] })).rejects.toThrow("project catalog");
++	await expect(core.createTaskFromInput({ ...base, milestone: "m-999" })).rejects.toThrow("does not exist");
++	const { task } = await core.createTaskFromInput(base);
++	expect(task.assignee).toEqual(["@coordinator"]);
++	await expect(core.updateTaskFromInput(task.id, { labels: [] })).rejects.toThrow("project catalog");
++	expect((await filesystem.loadTask(task.id))?.labels).toEqual(["tooling"]);
++});
++
++test("the milestone exception requires an approval reference and other metadata", async () => {
++	const base = { title: "Require complete Backlog task metadata", labels: ["tooling"], priority: "High" };
++	await expect(
++		core.createTaskFromInput({ ...base, implementationNotes: "Owner milestone exception:   \nUnrelated notes" }),
++	).rejects.toThrow("Select a milestone");
++	const approval = "Owner milestone exception: example approval reference";
++	await expect(core.createTaskFromInput({ ...base, labels: [], implementationNotes: approval })).rejects.toThrow(
++		"project catalog",
++	);
++	const { task } = await core.createTaskFromInput({ ...base, implementationNotes: approval });
++	expect(task.milestone).toBeUndefined();
++	expect(task.implementationNotes).toContain(approval);
++});
++
++test("failed draft promotion preserves the draft", async () => {
++	const { task: draft } = await core.createTaskFromInput({ title: "Require complete Backlog task metadata", status: "Draft" });
++	await expect(core.promoteDraft(draft.id)).rejects.toThrow("configured priority");
++	expect((await filesystem.loadDraft(draft.id))?.status).toBe("Draft");
++
++	const { task } = await core.editTaskOrDraft(draft.id, {
++		status: "To Do",
++		labels: ["tooling"],
++		priority: "High",
++		milestone,
++	});
++	expect(task.status).toBe("To Do");
++	expect(await filesystem.loadDraft(draft.id)).toBeNull();
++});

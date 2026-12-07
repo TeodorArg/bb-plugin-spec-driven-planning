@@ -1,0 +1,241 @@
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -967,7 +967,6 @@
+       availablePriorities={config?.priorities}
+       milestoneEntities={milestoneEntities}
+       archivedMilestones={archivedMilestones}
+-      onRefreshData={refreshData}
+       dateFormat={config?.dateFormat}
+       isLoading={isLoading}
+     />
+--- a/src/web/components/TaskDetailsModal.tsx
++++ b/src/web/components/TaskDetailsModal.tsx
+@@ -508,11 +508,6 @@
+         e.preventDefault();
+         e.stopPropagation();
+         setMode("edit");
+-      }
+-      if (isDoneStatus && (e.key.toLowerCase() === "c") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+-        e.preventDefault();
+-        e.stopPropagation();
+-        void handleComplete();
+       }
+     };
+     window.addEventListener("keydown", onKey, { capture: true });
+@@ -1014,19 +1009,6 @@
+   };
+ 
+   // labels handled via ChipInput; no textarea parsing
+-
+-	const handleComplete = async () => {
+-		if (demoting) return;
+-		if (!task) return;
+-		if (!window.confirm("Complete this task? It will be moved to the completed folder.")) return;
+-		try {
+-			await apiClient.completeTask(task.id);
+-			if (onSaved) await onSaved();
+-			onClose();
+-    } catch (err) {
+-      setError(err instanceof Error ? err.message : String(err));
+-		}
+-	};
+ 
+ 	const handleDemote = async () => {
+ 		if (!task || !canDemote || activeDemotionRequest.current !== null) return;
+@@ -1110,7 +1092,7 @@
+   const totalCount = (criteria || []).length;
+   const definitionCheckedCount = (definitionOfDone || []).filter((c) => c.checked).length;
+   const definitionTotalCount = (definitionOfDone || []).length;
+-	const isDoneStatus = (status || "").toLowerCase().includes("done");
++
+ 	const canDemote = Boolean(
+ 		task && !isDraftMode && !isOpenDraft && isLocalEditableTask(task) && task.source !== "completed" && !isFromOtherBranch,
+ 	);
+@@ -1136,17 +1118,6 @@
+       disableEscapeClose={mode === "edit" || mode === "create" || demoting}
+       actions={
+ 		<div className="flex flex-nowrap items-center justify-end gap-2">
+-		          {isDoneStatus && mode === "preview" && !isCreateMode && !isFromOtherBranch && (
+-		            <button
+-		              onClick={handleComplete}
+-		              disabled={demoting}
+-		              className="inline-flex items-center px-3 py-2 sm:px-4 rounded-lg text-sm font-medium text-white bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 dark:hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:focus:ring-emerald-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
+-		              title="Move to completed folder (removes from board)"
+-		            >
+-		              <span className="sm:hidden">Complete</span>
+-		              <span className="hidden sm:inline">Mark as completed</span>
+-		            </button>
+-		          )}
+ 		          {canDemote && mode === "preview" && (
+ 		            <button
+ 		              onClick={() => void handleDemote()}
+--- a/src/web/components/TaskList.tsx
++++ b/src/web/components/TaskList.tsx
+@@ -9,7 +9,6 @@
+ import { DEFAULT_STATUSES } from "../../constants/index.ts";
+ import { collectAvailableLabels } from "../../utils/label-filter.ts";
+ import { compareTaskIds, compareTaskIdsDescending } from "../../utils/task-sorting.ts";
+-import { isTerminalStatus } from "../../utils/terminal-status.ts";
+ import { collectArchivedMilestoneKeys, getMilestoneLabel, milestoneKey } from "../utils/milestones";
+ import { parseStoredUtcDate } from "../utils/date-display";
+ import {
+@@ -18,11 +17,9 @@
+ 	getPriorityRank,
+ 	resolvePriorityValue,
+ } from "../../utils/priority-config.ts";
+-import CleanupModal from "./CleanupModal";
+ import StoredDate from "./StoredDate";
+ import AcceptanceCriteriaProgress from "./AcceptanceCriteriaProgress";
+ import LabelFilterDropdown from "./LabelFilterDropdown";
+-import { SuccessToast } from "./SuccessToast";
+ 
+ interface TaskListProps {
+ 	onEditTask: (task: Task) => void;
+@@ -34,7 +31,6 @@
+ 	availablePriorities?: string[];
+ 	milestoneEntities: Milestone[];
+ 	archivedMilestones: Milestone[];
+-	onRefreshData?: () => Promise<void>;
+ 	dateFormat?: string;
+ 	isLoading?: boolean;
+ }
+@@ -120,7 +116,6 @@
+ 	availablePriorities,
+ 	milestoneEntities,
+ 	archivedMilestones,
+-	onRefreshData,
+ 	dateFormat,
+ 	isLoading = false,
+ }) => {
+@@ -152,8 +147,6 @@
+ 	const [labelFilter, setLabelFilter] = useState<string[]>(initialLabelParams);
+ 	const [displayTasks, setDisplayTasks] = useState<Task[]>(() => sortTasksByIdDescending(tasks));
+ 	const [error, setError] = useState<string | null>(null);
+-	const [showCleanupModal, setShowCleanupModal] = useState(false);
+-	const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
+ 	const [sortColumn, setSortColumn] = useState<TaskSortColumn>("id");
+ 	const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+ 	const priorityOptions = useMemo(
+@@ -163,7 +156,6 @@
+ 	const tableHeaderScrollRef = useRef<HTMLDivElement | null>(null);
+ 	const tableBodyScrollRef = useRef<HTMLDivElement | null>(null);
+ 	const isSyncingTableScrollRef = useRef(false);
+-	const isFilteringTerminalStatus = statusFilter.some((status) => isTerminalStatus(status, statusOptions));
+ 	const milestoneAliasToCanonical = useMemo(() => {
+ 		const aliasMap = new Map<string, string>();
+ 		const collectIdAliasKeys = (value: string): string[] => {
+@@ -518,21 +510,6 @@
+ 		setError(null);
+ 	};
+ 
+-	const handleCleanupSuccess = async (movedCount: number) => {
+-		setShowCleanupModal(false);
+-		setCleanupSuccessMessage(`Successfully moved ${movedCount} task${movedCount !== 1 ? 's' : ''} to completed folder`);
+-
+-		// Refresh the data - existing effects will handle re-filtering automatically
+-		if (onRefreshData) {
+-			await onRefreshData();
+-		}
+-
+-		// Auto-dismiss success message after 4 seconds
+-		setTimeout(() => {
+-			setCleanupSuccessMessage(null);
+-		}, 4000);
+-	};
+-
+ 	const getStatusColor = (status: string) => {
+ 		switch (status.toLowerCase()) {
+ 			case "to do":
+@@ -781,19 +758,6 @@
+ 					</div>
+ 
+ 					<div className="flex items-center gap-3 flex-shrink-0">
+-						{isFilteringTerminalStatus && currentCount > 0 && (
+-								<button
+-									type="button"
+-									onClick={() => setShowCleanupModal(true)}
+-									className="py-2 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap"
+-									title="Clean up old completed tasks"
+-								>
+-									<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+-										<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+-								</svg>
+-								Clean Up
+-							</button>
+-						)}
+ 
+ 							{hasActiveFilters && (
+ 								<button
+@@ -986,27 +950,6 @@
+ 					</div>
+ 				</div>
+ 			)}
+-
+-			{/* Cleanup Modal */}
+-			<CleanupModal
+-				isOpen={showCleanupModal}
+-				onClose={() => setShowCleanupModal(false)}
+-				onSuccess={handleCleanupSuccess}
+-				dateFormat={dateFormat}
+-			/>
+-
+-			{/* Cleanup Success Toast */}
+-			{cleanupSuccessMessage && (
+-				<SuccessToast
+-					message={cleanupSuccessMessage}
+-					onDismiss={() => setCleanupSuccessMessage(null)}
+-					icon={
+-						<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+-							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+-						</svg>
+-					}
+-				/>
+-			)}
+ 		</div>
+ 	);
+ };
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -368,42 +368,11 @@
+ 		return response.json();
+ 	}
+ 
+-	async completeTask(id: string): Promise<void> {
+-		await this.fetchWithRetry(`${API_BASE}/tasks/${id}/complete`, {
+-			method: "POST",
+-		});
+-	}
+-
+ 	async demoteTask(id: string): Promise<TaskVacancyResponse> {
+ 		const response = await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/demote`, {
+ 			method: "POST",
+ 		});
+ 		return response.json();
+-	}
+-
+-	async getCleanupPreview(age: number): Promise<{
+-		count: number;
+-		tasks: Array<{ id: string; title: string; updatedDate?: string; createdDate: string }>;
+-	}> {
+-		return this.fetchJson<{
+-			count: number;
+-			tasks: Array<{ id: string; title: string; updatedDate?: string; createdDate: string }>;
+-		}>(`${API_BASE}/tasks/cleanup?age=${age}`);
+-	}
+-
+-	async executeCleanup(
+-		age: number,
+-	): Promise<{ success: boolean; movedCount: number; totalCount: number; message: string; failedTasks?: string[] }> {
+-		return this.fetchJson<{
+-			success: boolean;
+-			movedCount: number;
+-			totalCount: number;
+-			message: string;
+-			failedTasks?: string[];
+-		}>(`${API_BASE}/tasks/cleanup/execute`, {
+-			method: "POST",
+-			body: JSON.stringify({ age }),
+-		});
+ 	}
+ 
+ 	async updateTaskStatus(id: string, status: TaskStatus): Promise<Task> {

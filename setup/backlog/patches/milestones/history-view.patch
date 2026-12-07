@@ -1,0 +1,254 @@
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -259,6 +259,7 @@
+   const kanbanTasks = React.useMemo(() => filterKanbanTasks(tasks), [tasks]);
+   const [docs, setDocs] = useState<Document[]>([]);
+   const [decisions, setDecisions] = useState<Decision[]>([]);
++  const [milestoneTasks, setMilestoneTasks] = useState<Task[]>([]);
+   // Mirrors of the store lists, so refreshes can reconcile in place without
+   // resubscribing the WebSocket effect to every state change.
+   const tasksRef = useRef<Task[]>([]);
+@@ -413,16 +414,18 @@
+         apiClient.fetchConfig(),
+         apiClient.fetchMilestones(),
+         apiClient.fetchArchivedMilestones(),
++        apiClient.fetchMilestoneTasks(),
+       ]);
+       const searchResultsPromise = apiClient.search();
+       void searchResultsPromise.catch(() => {});
+ 
+-      const [statusesData, configData, milestonesData, archivedMilestonesData] = await shellDataPromise;
++      const [statusesData, configData, milestonesData, archivedMilestonesData, milestoneTasksData] = await shellDataPromise;
+ 
+       if (loadAllDataRequestRef.current !== requestId) {
+         return;
+       }
+ 
++      setMilestoneTasks(milestoneTasksData);
+       setStatuses(statusesData);
+       setProjectName(configData.projectName);
+       setAvailableLabels(configData.labels || []);
+@@ -651,14 +654,16 @@
+     pendingDataRequestRef.current = requestId;
+     pendingScopeRankRef.current = withMilestones ? 1 : 0;
+     try {
+-      const [milestonesData, archivedMilestonesData, searchResults] = await Promise.all([
++      const [milestonesData, archivedMilestonesData, searchResults, milestoneTasksData] = await Promise.all([
+         withMilestones ? apiClient.fetchMilestones() : milestoneEntitiesRef.current,
+         withMilestones ? apiClient.fetchArchivedMilestones() : archivedMilestonesRef.current,
+         apiClient.search(),
++        apiClient.fetchMilestoneTasks(),
+       ]);
+       if (loadAllDataRequestRef.current !== requestId) {
+         return;
+       }
++      setMilestoneTasks(milestoneTasksData);
+       if (withMilestones) {
+         milestoneEntitiesRef.current = milestonesData;
+         archivedMilestonesRef.current = archivedMilestonesData;
+@@ -1029,6 +1034,7 @@
+               element={
+               <MilestonesPage
+                 tasks={tasks}
++                milestoneTasks={milestoneTasks}
+                 statuses={statuses}
+                 milestoneEntities={milestoneEntities}
+                 archivedMilestones={archivedMilestones}
+--- a/src/web/components/MilestonesPage.tsx
++++ b/src/web/components/MilestonesPage.tsx
+@@ -1,5 +1,6 @@
+ import React, { useMemo, useState, useCallback } from "react";
+-import { Link } from "react-router-dom";
++import { Link, useSearchParams } from "react-router-dom";
++import { taskDocumentPath } from "../utils/document-links";
+ import { apiClient } from "../lib/api";
+ import { buildMilestoneBuckets, collectArchivedMilestoneKeys, isDoneStatus, milestoneKey } from "../utils/milestones";
+ import { type Milestone, type MilestoneBucket, type Task } from "../../types";
+@@ -7,6 +8,7 @@
+ import MilestoneTaskRow from "./MilestoneTaskRow";
+ import Modal from "./Modal";
+ import StoredDate from "./StoredDate";
++import TaskDetailsModal from "./TaskDetailsModal";
+ 
+ type RemoveTaskHandling = "clear" | "reassign";
+ 
+@@ -39,6 +41,7 @@
+ 
+ interface MilestonesPageProps {
+ 	tasks: Task[];
++	milestoneTasks?: Task[];
+ 	statuses: string[];
+ 	milestoneEntities: Milestone[];
+ 	archivedMilestones: Milestone[];
+@@ -49,6 +52,7 @@
+ 
+ const MilestonesPage: React.FC<MilestonesPageProps> = ({
+ 	tasks,
++	milestoneTasks = tasks,
+ 	statuses,
+ 	milestoneEntities,
+ 	archivedMilestones,
+@@ -67,6 +71,37 @@
+ 	const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
+ 	const [showAllUnassigned, setShowAllUnassigned] = useState(false);
+ 	const [showCompleted, setShowCompleted] = useState(false);
++	const [showArchived, setShowArchived] = useState(false);
++	const [params, setParams] = useSearchParams();
++	const selectedTaskPath = params.get("taskPath");
++	const selectedArchivedTask = milestoneTasks.find(task => taskDocumentPath(task) === selectedTaskPath);
++	const selectArchivedTask = (task?: Task) => {
++		setParams(current => {
++			const next = new URLSearchParams(current);
++			const path = task && taskDocumentPath(task);
++			if (path) next.set("taskPath", path); else next.delete("taskPath");
++			return next;
++		});
++	};
++	const allTaskBuckets = useMemo(
++		() => buildMilestoneBuckets(milestoneTasks, milestoneEntities, statuses, { archivedMilestones }),
++		[milestoneTasks, milestoneEntities, statuses, archivedMilestones],
++	);
++	const archivedTasks = useMemo(
++		() => Object.fromEntries(archivedMilestones.map(milestone => {
++			const bucket = allTaskBuckets.find(bucket => milestoneKey(bucket.milestone) === milestoneKey(milestone.id));
++			return [milestone.id, bucket?.tasks ?? []];
++		})),
++		[allTaskBuckets, archivedMilestones],
++	);
++	const archivedMemberPaths = useMemo(
++		() => new Set(Object.values(archivedTasks).flat().map(task => taskDocumentPath(task) ?? task.filePath ?? task.id)),
++		[archivedTasks],
++	);
++	const otherArchivedTasks = milestoneTasks.filter(task =>
++		task.source === "archive" && !archivedMemberPaths.has(taskDocumentPath(task) ?? task.filePath ?? task.id),
++	);
++	const [showOtherArchived, setShowOtherArchived] = useState(false);
+ 	const [archivingMilestoneKey, setArchivingMilestoneKey] = useState<string | null>(null);
+ 	const [savingMilestoneKey, setSavingMilestoneKey] = useState<string | null>(null);
+ 	const [removingMilestoneKey, setRemovingMilestoneKey] = useState<string | null>(null);
+@@ -88,8 +123,13 @@
+ 		[milestoneEntities, archivedMilestones],
+ 	);
+ 	const buckets = useMemo(
+-		() => buildMilestoneBuckets(tasks, milestoneEntities, statuses, { archivedMilestoneIds, archivedMilestones }),
+-		[tasks, milestoneEntities, statuses, archivedMilestoneIds, archivedMilestones],
++		() => {
++			const currentTasks = milestoneTasks.filter(task =>
++				task.source !== "archive" && !archivedMemberPaths.has(taskDocumentPath(task) ?? task.filePath ?? task.id),
++			);
++			return buildMilestoneBuckets(currentTasks, milestoneEntities, statuses, { archivedMilestoneIds, archivedMilestones });
++		},
++		[milestoneTasks, archivedMemberPaths, milestoneEntities, statuses, archivedMilestoneIds, archivedMilestones],
+ 	);
+ 	const searchQueryTrimmed = searchQuery.trim();
+ 	const isSearchActive = searchQueryTrimmed.length > 0;
+@@ -257,7 +297,7 @@
+ 
+ 			const label = bucket.label || bucket.milestone;
+ 			const confirmed = window.confirm(
+-				`Archive milestone "${label}"? This moves it to backlog/archive/milestones and hides it from the milestones view.`,
++				`Archive milestone "${label}"? All associated cards must be Done. Their files move to Completed with their status preserved, then the milestone moves to Archived milestones.`,
+ 			);
+ 			if (!confirmed) return;
+ 
+@@ -729,7 +769,7 @@
+ 
+ 	const hasSearchMatches = visibleBuckets.some((bucket) => bucket.total > 0);
+ 	const showSearchNoMatchHint = isSearchActive && !hasSearchMatches;
+-	const noMilestones = !isSearchActive && activeMilestones.length === 0 && completedMilestones.length === 0;
++	const noMilestones = !isSearchActive && activeMilestones.length === 0 && completedMilestones.length === 0 && archivedMilestones.length === 0 && otherArchivedTasks.length === 0;
+ 	const canReassignRemovedMilestone = removeReassignOptions.length > 0;
+ 
+ 	return (
+@@ -855,6 +895,81 @@
+ 						</div>
+ 					)}
+ 				</div>
++			)}
++
++			{archivedMilestones.length > 0 && (
++				<div className="mt-8">
++					<button
++						type="button"
++						aria-expanded={showArchived}
++						aria-controls="archived-milestones"
++						onClick={() => setShowArchived(value => !value)}
++						className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
++					>
++						<span>Archived milestones</span>
++						<span className="text-xs text-gray-400 dark:text-gray-500">({archivedMilestones.length})</span>
++						<svg className={`w-4 h-4 transition-transform ${showArchived ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
++							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
++						</svg>
++					</button>
++					{showArchived && (
++						<div id="archived-milestones" className="mt-4 space-y-4">
++							{archivedMilestones.map(milestone => {
++								const tasks = archivedTasks[milestone.id] ?? [];
++								const description = milestone.description.trim();
++								const title = milestone.title.trim();
++								const showDescription = description && description !== title && description !== `Milestone: ${title}`;
++								return <article key={milestone.id} className="rounded-lg border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-5 py-4">
++									<p className="text-xs text-gray-500 dark:text-gray-400">{milestone.id}</p>
++									<h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">{milestone.title}</h3>
++									{milestone.dueDate && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Due: <StoredDate value={milestone.dueDate} dateFormat={dateFormat} /></p>}
++									{showDescription && <p className="mt-3 whitespace-pre-wrap text-sm text-gray-600 dark:text-gray-300">{milestone.description}</p>}
++									<p className="mt-3 text-sm text-gray-500 dark:text-gray-400">Всего карточек: {tasks.length}</p>
++									{tasks.length === 0 && <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">В текущих файлах связанных карточек нет.</p>}
++									<ul className="mt-3 rounded-md border border-gray-200 dark:border-gray-700 overflow-hidden divide-y divide-gray-200 dark:divide-gray-700">
++										{tasks.map(task => (
++											<li key={task.filePath || task.id}>
++												<MilestoneTaskRow task={task} readOnly onEditTask={() => selectArchivedTask(task)} />
++											</li>
++										))}
++									</ul>
++								</article>;
++							})}
++						</div>
++					)}
++				</div>
++			)}
++
++			{otherArchivedTasks.length > 0 && (
++				<section className="mt-8">
++					<button type="button" aria-expanded={showOtherArchived} aria-controls="other-archived-tasks" onClick={() => setShowOtherArchived(value => !value)} className="text-sm font-medium text-gray-600 dark:text-gray-300">
++						Other archived tasks ({otherArchivedTasks.length})
++					</button>
++					{showOtherArchived && (
++						<ul id="other-archived-tasks" className="mt-4 rounded-md border border-gray-200 dark:border-gray-700 overflow-hidden divide-y divide-gray-200 dark:divide-gray-700">
++							{otherArchivedTasks.map(task => (
++								<li key={task.filePath}>
++									<MilestoneTaskRow task={task} readOnly onEditTask={() => selectArchivedTask(task)} />
++								</li>
++							))}
++						</ul>
++					)}
++				</section>
++			)}
++			{selectedTaskPath && !selectedArchivedTask && <p role="alert" className="mt-4 text-red-600">Task file unavailable</p>}
++
++			{selectedArchivedTask && (
++				<TaskDetailsModal
++					key={selectedTaskPath}
++					task={selectedArchivedTask}
++					readOnly
++					isOpen
++					onClose={() => selectArchivedTask()}
++					availableStatuses={statuses}
++					milestoneEntities={milestoneEntities}
++					archivedMilestoneEntities={archivedMilestones}
++					dateFormat={dateFormat}
++				/>
+ 			)}
+ 
+ 			{/* Empty state */}
+--- /dev/null
++++ b/src/web/utils/document-links.ts
+@@ -0,0 +1,7 @@
++import type { Task } from "../../types";
++
++
++export function taskDocumentPath(task: Task): string | undefined {
++	return task.filePath?.replaceAll("\\", "/").match(/(?:^|\/)((?:archive\/tasks|tasks|completed)\/[^/]+\.md)$/)?.[1];
++}
++

@@ -1,0 +1,199 @@
+--- a/src/server/index.ts
++++ b/src/server/index.ts
+@@ -415,6 +415,7 @@
+ 					"/drafts": spaIndexHtml,
+ 					"/documentation": spaIndexHtml,
+ 					"/documentation/*": spaIndexHtml,
++					"/archive": spaIndexHtml,
+ 					"/decisions": spaIndexHtml,
+ 					"/decisions/*": spaIndexHtml,
+ 					"/statistics": spaIndexHtml,
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -4,6 +4,7 @@
+ import BoardPage from './components/BoardPage';
+ import DocumentationDetail from './components/DocumentationDetail';
+ import DecisionDetail from './components/DecisionDetail';
++import ArchiveDocumentDetail from './components/ArchiveDocumentDetail';
+ import { buildDocumentLinks } from './utils/document-links';
+ import TaskList from './components/TaskList';
+ import DraftsList from './components/DraftsList';
+@@ -1063,12 +1064,13 @@
+           />
+             <Route path="drafts" element={<DraftsList onEditTask={openDraftModal} onNewDraft={handleNewDraft} dateFormat={config?.dateFormat} />} />
+             <Route path="documentation" element={<DocumentationDetail documentLinks={documentLinks} docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="archive" element={<ArchiveDocumentDetail documentLinks={documentLinks} />} />
+             <Route path="documentation/:id" element={<DocumentationDetail documentLinks={documentLinks} docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+             <Route path="documentation/:id/:title" element={<DocumentationDetail documentLinks={documentLinks} docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+             <Route path="decisions" element={<DecisionDetail documentLinks={documentLinks} decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+             <Route path="decisions/:id" element={<DecisionDetail documentLinks={documentLinks} decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+             <Route path="decisions/:id/:title" element={<DecisionDetail documentLinks={documentLinks} decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+             <Route path="statistics" element={<Statistics tasks={tasks} isLoading={isLoading} onEditTask={handleEditTask} projectName={projectName} dateFormat={config?.dateFormat} />} />
+             <Route path="settings" element={<Settings />} />
+           </Route>
+       </Routes>
+--- /dev/null
++++ b/src/web/components/ArchiveDocumentDetail.tsx
+@@ -0,0 +1,65 @@
++import { useEffect, useState } from "react";
++import { useSearchParams } from "react-router-dom";
++import type { ArchiveDocument } from "../../types";
++import { useTheme } from "../contexts/ThemeContext";
++import { apiClient } from "../lib/api";
++import MermaidMarkdown from "./MermaidMarkdown";
++
++export default function ArchiveDocumentDetail({
++	documentLinks,
++}: {
++	documentLinks?: ReadonlyMap<string, string>;
++}) {
++	const [params] = useSearchParams();
++	const path = params.get("path") ?? "";
++	const [document, setDocument] = useState<ArchiveDocument | null>(null);
++	const [error, setError] = useState<string | null>(null);
++	const { theme } = useTheme();
++	useEffect(() => {
++		let active = true;
++		setDocument(null);
++		setError(null);
++		apiClient.fetchArchiveDocument(path)
++			.then(result => {
++				if (active) setDocument(result);
++			})
++			.catch(() => {
++				if (active) setError("Archived document unavailable");
++			});
++		return () => {
++			active = false;
++		};
++	}, [path]);
++	if (error)
++		return (
++			<p role="alert" className="p-8">
++				{error}
++			</p>
++		);
++	if (!document)
++		return (
++			<p role="status" className="p-8">
++				Loading archived document...
++			</p>
++		);
++	return (
++		<div className="p-8" data-color-mode={theme}>
++			<div className="mb-6">
++				<h1 className="text-2xl font-bold text-gray-900 dark:text-white">
++					{document.title}
++				</h1>
++				<span className="text-sm text-gray-500 dark:text-gray-400">
++					Archived - Read only
++				</span>
++			</div>
++
++			<div className="prose prose-sm !max-w-none p-6 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
++				<MermaidMarkdown
++					source={document.rawContent}
++					sourcePath={document.path}
++					documentLinks={documentLinks}
++				/>
++			</div>
++		</div>
++	);
++}
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -1,7 +1,8 @@
+ import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
+-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
++import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+ import { Tooltip } from 'react-tooltip';
+ import {
++	type ArchiveDocumentEntry,
+ 	type Decision,
+ 	type DecisionSearchResult,
+ 	type Document,
+@@ -305,6 +306,20 @@
+ 		// Auto-collapse if more than 6 decisions
+ 		return decisions.length > 6;
+ 	});
++	const [isArchiveCollapsed, setIsArchiveCollapsed] = useState(true);
++	const [archiveExpanded, setArchiveExpanded] = useState({ docs: false, decisions: false });
++	const [archiveDocuments, setArchiveDocuments] = useState<ArchiveDocumentEntry[] | null>(null);
++	const [archiveError, setArchiveError] = useState<Error | null>(null);
++	const [archiveRefresh, setArchiveRefresh] = useState(0);
++	useEffect(() => {
++		let active = true;
++		setArchiveDocuments(null);
++		setArchiveError(null);
++		apiClient.fetchArchiveDocuments().then(entries => {
++			if (active) setArchiveDocuments(entries);
++		}).catch(error => { if (active) setArchiveError(error instanceof Error ? error : new Error("Archive unavailable")); });
++		return () => { active = false; };
++	}, [archiveRefresh]);
+ 	const [version, setVersion] = useState<string>('');
+ 	const location = useLocation();
+ 	const navigate = useNavigate();
+@@ -854,6 +869,63 @@
+ 								</div>
+ 							)}
+ 						</div>
++						<div className="mx-4 my-2 border-t border-gray-200 dark:border-gray-700"></div>
++						<section className="px-4 py-4" aria-label="Archive">
++							<button
++								onClick={() => {
++									if (isArchiveCollapsed) setArchiveRefresh(current => current + 1);
++									setIsArchiveCollapsed(!isArchiveCollapsed);
++								}}
++								aria-expanded={!isArchiveCollapsed}
++								className="flex items-center space-x-3 mb-4 text-gray-600 dark:text-gray-400"
++							>
++								<span className="p-1">{isArchiveCollapsed ? <Icons.ChevronRight /> : <Icons.ChevronDown />}</span>
++								<Icons.Document />
++								<span className="text-sm font-semibold uppercase tracking-wider">Archive (<NavigationCount count={archiveDocuments?.length ?? 0} isLoading={archiveDocuments === null && !archiveError} error={archiveError} label="archive" />)</span>
++							</button>
++							{!isArchiveCollapsed && (
++								archiveError ? <p role="alert" className="px-3 py-2 text-sm text-gray-500">Archive unavailable</p>
++									: archiveDocuments === null ? <LoadingPhase className="px-3 py-2" />
++										: (["docs", "decisions"] as const).map(kind => {
++											const entries = archiveDocuments.filter(entry => entry.kind === kind);
++											return (
++												<div key={kind} className="ml-4 space-y-1">
++													<button
++														onClick={() => setArchiveExpanded(current => ({ ...current, [kind]: !current[kind] }))}
++														aria-expanded={archiveExpanded[kind]}
++														className="flex items-center space-x-3 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
++													>
++														{archiveExpanded[kind] ? <Icons.ChevronDown /> : <Icons.ChevronRight />}
++														{kind === "docs" ? <Icons.Document /> : <Icons.Decision />}
++														<span>{kind === "docs" ? "Archive Docs" : "Archive Decisions"} (<NavigationCount count={entries.length} isLoading={false} label={kind === "docs" ? "archive document" : "archive decision"} />)</span>
++													</button>
++													{archiveExpanded[kind] && (
++														<div className="ml-4 space-y-1">
++															{entries.map(entry => {
++																const selected = location.pathname === "/archive" && new URLSearchParams(location.search).get("path") === entry.path;
++																return (
++																	<Link
++																		key={entry.path}
++																		to={`/archive?path=${encodeURIComponent(entry.path)}`}
++																		aria-current={selected ? "page" : undefined}
++																		className={`flex items-center space-x-3 px-3 py-2 text-sm rounded-lg transition-colors duration-200 ${selected
++																			? "bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 font-medium"
++																			: "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100"}`}
++																	>
++																		<span className="text-gray-400 dark:text-gray-500">{kind === "docs" ? <Icons.DocumentPage /> : <Icons.DecisionPage />}</span>
++																		<span className="truncate" title={entry.path}>{entry.title}</span>
++																	</Link>
++																);
++															})}
++															{entries.length === 0 && <p className="px-3 py-2 text-sm text-gray-500">No archived {kind === "docs" ? "documents" : "decisions"}</p>}
++														</div>
++													)}
++												</div>
++											);
++										})
++							)}
++						</section>
++
+ 					</>
+ 				)}
+ 

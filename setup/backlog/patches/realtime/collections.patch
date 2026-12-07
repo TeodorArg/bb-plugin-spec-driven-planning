@@ -1,0 +1,160 @@
+--- a/src/core/content-store.ts
++++ b/src/core/content-store.ts
+@@ -41,7 +41,7 @@
+ 	taskCorpus?: TaskCorpusSnapshot;
+ }
+ 
+-type ContentStoreEventType = "ready" | "tasks" | "documents" | "decisions";
++type ContentStoreEventType = "ready" | "tasks" | "documents" | "decisions" | "milestones" | "drafts" | "archivedTasks";
+ type ContentCollection = "tasks" | "documents" | "decisions";
+ 
+ export type ContentStoreEvent =
+@@ -49,6 +49,7 @@
+ 	| { type: "tasks"; tasks: Task[]; snapshot: ContentSnapshot; version: number }
+ 	| { type: "documents"; documents: Document[]; snapshot: ContentSnapshot; version: number }
+ 	| { type: "decisions"; decisions: Decision[]; snapshot: ContentSnapshot; version: number }
++	| { type: "milestones" | "drafts" | "archivedTasks"; snapshot: ContentSnapshot; version: number }
+ 	| { type: "config"; config: BacklogConfig; snapshot: ContentSnapshot; version: number };
+ 
+ export type ContentStoreListener = (event: ContentStoreEvent) => void;
+@@ -549,6 +550,11 @@
+ 		this.version += 1;
+ 		const snapshot = this.getSnapshot();
+ 
++		if (type === "milestones" || type === "drafts" || type === "archivedTasks") {
++			this.emit({ type, snapshot, version: this.version });
++			return;
++		}
++
+ 		if (type === "tasks") {
+ 			this.emit({ type, tasks: snapshot.tasks, snapshot, version: this.version });
+ 			return;
+@@ -782,6 +788,11 @@
+ 			created.push(this.createTaskWatcher(epoch));
+ 			created.push(this.createDecisionWatcher(epoch));
+ 			created.push(await this.createDocumentWatcher(epoch));
++			// These collections are read directly from disk; only invalidate their client caches.
++			created.push(await this.createDirectoryWatcher(this.filesystem.milestonesDir, epoch, () => this.notify("milestones")));
++			created.push(await this.createDirectoryWatcher(this.filesystem.archiveMilestonesDir, epoch, () => this.notify("milestones")));
++			created.push(await this.createDirectoryWatcher(await this.filesystem.getDraftsDir(), epoch, () => this.notify("drafts")));
++			created.push(await this.createDirectoryWatcher(this.filesystem.archiveTasksDir, epoch, () => this.notify("archivedTasks")));
+ 			if (!this.isRootWatcherCurrent(epoch)) {
+ 				for (const watcher of created) watcher.stop();
+ 				return;
+--- a/src/server/index.ts
++++ b/src/server/index.ts
+@@ -315,9 +315,9 @@
+ 					return;
+ 				}
+ 
+-				// Broadcast for tasks/documents/decisions so clients refresh caches/search
++				// Broadcast collection changes so clients refresh caches/search
+ 				this.storeReadyBroadcasted = true;
+-				this.broadcastDataUpdated();
++				this.broadcastDataUpdated(event.type === "milestones" ? "milestones" : "tasks");
+ 			});
+ 		}
+ 
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -808,47 +808,62 @@
+ 
+   useEffect(() => {
+     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+-    const ws = new WebSocket(`${protocol}//${window.location.host}`);
+-	let disposed = false;
+-    ws.onmessage = (event) => {
+-	  const loadingState = parseBrowserLoadingState(event.data);
+-	  if (loadingState?.type === 'loading') {
+-		if (pendingDataRequestRef.current === null) protocolOnlyLoadingRef.current = true;
+-		// Once content is on screen it stays interactive; the header indexing
+-		// indicator (driven by loadingMessage) is the only loading signal. A new
+-		// loading attempt always clears a stale terminal error, so a passive
+-		// client shows its cached content instead of the obsolete failure.
+-		if (!hasLoadedDataRef.current) setIsLoading(true);
+-		applyLoadError(null);
+-		setLoadingMessage(loadingState.message);
+-	  } else if (loadingState?.type === 'loaded') {
+-		const shouldRefresh = protocolOnlyLoadingRef.current && pendingDataRequestRef.current === null;
+-		protocolOnlyLoadingRef.current = false;
+-		setLoadingMessage(null);
+-		// Indexing can surface cross-branch data (including duplicate findings)
+-		// that an incremental reconcile would miss, so reload everything.
+-		if (shouldRefresh) void fullRefreshData();
+-	  } else if (loadingState?.type === 'error') {
+-		protocolOnlyLoadingRef.current = false;
+-		setIsLoading(false);
+-		setLoadingMessage(null);
+-		applyLoadError(new Error(loadingState.message));
+-      } else if (event.data === "tasks-updated") {
+-        void refreshData();
+-      } else if (event.data === "milestones-updated") {
+-        void refreshMilestoneData();
+-      } else if (event.data === "config-updated") {
+-        // Reload statuses when config changes
+-        loadAllData();
+-      }
++    let ws: WebSocket;
++    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
++    let disposed = false;
++    let reconnecting = false;
++    const connect = () => {
++      ws = new WebSocket(`${protocol}//${window.location.host}`);
++      ws.onopen = () => {
++        // Fetch changes missed while the connection was unavailable.
++        if (!disposed && reconnecting) void refreshMilestoneData();
++      };
++      ws.onmessage = (event) => {
++  	  const loadingState = parseBrowserLoadingState(event.data);
++  	  if (loadingState?.type === 'loading') {
++  		if (pendingDataRequestRef.current === null) protocolOnlyLoadingRef.current = true;
++  		// Once content is on screen it stays interactive; the header indexing
++  		// indicator (driven by loadingMessage) is the only loading signal. A new
++  		// loading attempt always clears a stale terminal error, so a passive
++  		// client shows its cached content instead of the obsolete failure.
++  		if (!hasLoadedDataRef.current) setIsLoading(true);
++  		applyLoadError(null);
++  		setLoadingMessage(loadingState.message);
++  	  } else if (loadingState?.type === 'loaded') {
++  		const shouldRefresh = protocolOnlyLoadingRef.current && pendingDataRequestRef.current === null;
++  		protocolOnlyLoadingRef.current = false;
++  		setLoadingMessage(null);
++  		// Indexing can surface cross-branch data (including duplicate findings)
++  		// that an incremental reconcile would miss, so reload everything.
++  		if (shouldRefresh) void fullRefreshData();
++  	  } else if (loadingState?.type === 'error') {
++  		protocolOnlyLoadingRef.current = false;
++  		setIsLoading(false);
++  		setLoadingMessage(null);
++  		applyLoadError(new Error(loadingState.message));
++        } else if (event.data === "tasks-updated") {
++          void refreshData();
++        } else if (event.data === "milestones-updated") {
++          void refreshMilestoneData();
++        } else if (event.data === "config-updated") {
++          // Reload statuses when config changes
++          loadAllData();
++        }
++      };
++  	ws.onclose = () => {
++  		if (disposed) return;
++  		reconnecting = true;
++  		if (protocolOnlyLoadingRef.current && pendingDataRequestRef.current === null) {
++  			protocolOnlyLoadingRef.current = false;
++  			void fullRefreshData();
++  		}
++  		reconnectTimer = setTimeout(connect, 1000);
++  	};
+     };
+-	ws.onclose = () => {
+-		if (disposed || !protocolOnlyLoadingRef.current || pendingDataRequestRef.current !== null) return;
+-		protocolOnlyLoadingRef.current = false;
+-		void fullRefreshData();
+-	};
++    connect();
+ 	return () => {
+ 		disposed = true;
++		clearTimeout(reconnectTimer);
+ 		ws.close();
+ 	};
+   }, [refreshData, refreshMilestoneData, fullRefreshData, loadAllData, applyLoadError]);

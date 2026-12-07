@@ -1,0 +1,309 @@
+--- a/src/server/index.ts
++++ b/src/server/index.ts
+@@ -1402,6 +1402,7 @@
+ 			const decisions = store.getDecisions();
+ 			const decisionFiles = decisions.map((decision) => ({
+ 				id: decision.id,
++				path: decision.path,
+ 				title: decision.title,
+ 				status: decision.status,
+ 				date: decision.date,
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -4,6 +4,7 @@
+ import BoardPage from './components/BoardPage';
+ import DocumentationDetail from './components/DocumentationDetail';
+ import DecisionDetail from './components/DecisionDetail';
++import { buildDocumentLinks } from './utils/document-links';
+ import TaskList from './components/TaskList';
+ import DraftsList from './components/DraftsList';
+ import Settings from './components/Settings';
+@@ -260,6 +261,7 @@
+   const [docs, setDocs] = useState<Document[]>([]);
+   const [decisions, setDecisions] = useState<Decision[]>([]);
+   const [milestoneTasks, setMilestoneTasks] = useState<Task[]>([]);
++  const documentLinks = React.useMemo(() => buildDocumentLinks(docs, decisions, milestoneTasks), [docs, decisions, milestoneTasks]);
+   // Mirrors of the store lists, so refreshes can reconcile in place without
+   // resubscribing the WebSocket effect to every state change.
+   const tasksRef = useRef<Task[]>([]);
+@@ -1060,12 +1062,12 @@
+             }
+           />
+             <Route path="drafts" element={<DraftsList onEditTask={openDraftModal} onNewDraft={handleNewDraft} dateFormat={config?.dateFormat} />} />
+-            <Route path="documentation" element={<DocumentationDetail docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+-            <Route path="documentation/:id" element={<DocumentationDetail docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+-            <Route path="documentation/:id/:title" element={<DocumentationDetail docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+-            <Route path="decisions" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+-            <Route path="decisions/:id" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+-            <Route path="decisions/:id/:title" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="documentation" element={<DocumentationDetail documentLinks={documentLinks} docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="documentation/:id" element={<DocumentationDetail documentLinks={documentLinks} docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="documentation/:id/:title" element={<DocumentationDetail documentLinks={documentLinks} docs={docs} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="decisions" element={<DecisionDetail documentLinks={documentLinks} decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="decisions/:id" element={<DecisionDetail documentLinks={documentLinks} decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++            <Route path="decisions/:id/:title" element={<DecisionDetail documentLinks={documentLinks} decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
+             <Route path="statistics" element={<Statistics tasks={tasks} isLoading={isLoading} onEditTask={handleEditTask} projectName={projectName} dateFormat={config?.dateFormat} />} />
+             <Route path="settings" element={<Settings />} />
+           </Route>
+--- a/src/web/components/DecisionDetail.tsx
++++ b/src/web/components/DecisionDetail.tsx
+@@ -21,19 +21,23 @@
+ const MarkdownEditor = memo(function MarkdownEditor({ 
+ 	value, 
+ 	onChange, 
+-	isEditing 
++	isEditing,
++    sourcePath,
++    documentLinks
+ }: {
+ 	value: string;
+ 	onChange?: (val: string | undefined) => void;
+ 	isEditing: boolean;
+ 	isReadonly?: boolean;
++    sourcePath?: string;
++    documentLinks?: ReadonlyMap<string, string>;
+ }) {
+ 	const { theme } = useTheme();
+ 	if (!isEditing) {
+ 		// Preview mode - just show the rendered markdown without editor UI
+ 			return (
+ 				<div className="prose prose-sm !max-w-none w-full p-6 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden" data-color-mode={theme}>
+-					<MermaidMarkdown source={value} />
++					<MermaidMarkdown source={value} sourcePath={sourcePath} documentLinks={documentLinks} />
+ 				</div>
+ 			);
+ 	}
+@@ -71,9 +75,10 @@
+ 	decisions: Decision[];
+ 	onRefreshData: () => Promise<void>;
+ 	dateFormat?: string;
++    documentLinks?: ReadonlyMap<string, string>;
+ }
+ 
+-export default function DecisionDetail({ decisions, onRefreshData, dateFormat }: DecisionDetailProps) {
++export default function DecisionDetail({ decisions, onRefreshData, dateFormat, documentLinks }: DecisionDetailProps) {
+ 	const { id, title } = useParams<{ id: string; title: string }>();
+ 	const navigate = useNavigate();
+ 	const [searchParams, setSearchParams] = useSearchParams();
+@@ -367,6 +372,8 @@
+ 						value={content}
+ 						onChange={(val) => setContent(val || '')}
+ 						isEditing={isEditing}
++                            sourcePath={decision?.path ? `decisions/${decision.path}` : undefined}
++                            documentLinks={documentLinks}
+ 					/>
+ 				</div>
+ 			</div>
+--- a/src/web/components/DocumentationDetail.tsx
++++ b/src/web/components/DocumentationDetail.tsx
+@@ -15,12 +15,16 @@
+ const MarkdownEditor = memo(function MarkdownEditor({
+ 	value,
+ 	onChange,
+-	isEditing
++	isEditing,
++    sourcePath,
++    documentLinks
+ }: {
+     value: string;
+     onChange?: (val: string | undefined) => void;
+     isEditing: boolean;
+     isReadonly?: boolean;
++    sourcePath?: string;
++    documentLinks?: ReadonlyMap<string, string>;
+ }) {
+     const { theme } = useTheme();
+     if (!isEditing) {
+@@ -29,7 +33,7 @@
+             <div
+                 className="prose prose-sm !max-w-none w-full p-6 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden"
+                 data-color-mode={theme}>
+-                <MermaidMarkdown source={value} />
++                <MermaidMarkdown source={value} sourcePath={sourcePath} documentLinks={documentLinks} />
+             </div>
+         );
+     }
+@@ -72,9 +76,10 @@
+     docs: Document[];
+     onRefreshData: () => Promise<void>;
+     dateFormat?: string;
++    documentLinks?: ReadonlyMap<string, string>;
+ }
+ 
+-export default function DocumentationDetail({docs, onRefreshData, dateFormat}: DocumentationDetailProps) {
++export default function DocumentationDetail({docs, onRefreshData, dateFormat, documentLinks}: DocumentationDetailProps) {
+     const {id, title} = useParams<{ id: string; title: string }>();
+     const navigate = useNavigate();
+     const [searchParams, setSearchParams] = useSearchParams();
+@@ -419,6 +424,8 @@
+                             value={content}
+                             onChange={(val) => setContent(val || '')}
+                             isEditing={isEditing}
++                            sourcePath={document?.path ? `docs/${document.path}` : undefined}
++                            documentLinks={documentLinks}
+                         />
+                     </div>
+                 </div>
+--- a/src/web/components/MermaidMarkdown.tsx
++++ b/src/web/components/MermaidMarkdown.tsx
+@@ -2,10 +2,13 @@
+ import MDEditor from "@uiw/react-md-editor";
+ import { useTaskIdIndex } from "../contexts/TaskIdIndexContext";
+ import { renderMermaidIn } from "../utils/mermaid";
++import { resolveDocumentLink } from "../utils/document-links";
+ import { createTaskIdLinkPlugin } from "../utils/task-id-links";
+ 
+ interface Props {
+ 	source: string;
++	sourcePath?: string;
++	documentLinks?: ReadonlyMap<string, string>;
+ }
+ 
+ const URI_AUTOLINK_PREFIX_REGEX = /^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\u0000-\u0020]*>/;
+@@ -29,7 +32,13 @@
+ 	return `${window.location.pathname}${window.location.search}${url}`;
+ }
+ 
+-export default function MermaidMarkdown({ source }: Props) {
++const EMPTY_DOCUMENT_LINKS = new Map<string, string>();
++
++export default function MermaidMarkdown({
++	source,
++	sourcePath,
++	documentLinks = EMPTY_DOCUMENT_LINKS,
++}: Props) {
+ 	const ref = useRef<HTMLDivElement | null>(null);
+ 	const safeSource = sanitizeMarkdownSource(source);
+ 	const taskIdIndex = useTaskIdIndex();
+@@ -49,11 +58,41 @@
+ 		return () => cancelAnimationFrame(frameId);
+ 	}, [safeSource]);
+ 
++	useEffect(() => {
++		const scrollToHash = () => {
++			let id: string;
++			try {
++				id = decodeURIComponent(window.location.hash.slice(1));
++			} catch {
++				return;
++			}
++			if (!id) return;
++			const target = Array.from(
++				ref.current?.querySelectorAll("[id]") ?? [],
++			).find((node) => node.id === id);
++			if (target && typeof target.scrollIntoView === "function")
++				target.scrollIntoView();
++		};
++		const frame = requestAnimationFrame(scrollToHash);
++		window.addEventListener("hashchange", scrollToHash);
++		return () => {
++			cancelAnimationFrame(frame);
++			window.removeEventListener("hashchange", scrollToHash);
++		};
++	}, [safeSource, sourcePath]);
++
+ 	return (
+ 		<div ref={ref} className="wmde-markdown">
+ 			<MDEditor.Markdown
+ 				source={safeSource}
+-				urlTransform={keepHashLinksInCurrentRoute}
++				urlTransform={(url, key) =>
++					keepHashLinksInCurrentRoute(
++						key === "href" && sourcePath
++							? resolveDocumentLink(url, sourcePath, documentLinks)
++							: url,
++						key,
++					)
++				}
+ 				remarkPlugins={remarkPlugins}
+ 			/>
+ 		</div>
+--- a/src/web/utils/document-links.ts
++++ b/src/web/utils/document-links.ts
+@@ -1,7 +1,85 @@
+-import type { Task } from "../../types";
++import type { Decision, Document, Task } from "../../types";
+ 
+ 
+ export function taskDocumentPath(task: Task): string | undefined {
+ 	return task.filePath?.replaceAll("\\", "/").match(/(?:^|\/)((?:archive\/tasks|tasks|completed)\/[^/]+\.md)$/)?.[1];
+ }
+ 
++/** Keys are exact file paths relative to the configured backlog directory. */
++export function buildDocumentLinks(
++	docs: Document[],
++	decisions: Decision[],
++	tasks: Task[],
++): Map<string, string> {
++	const links = new Map<string, string>();
++	for (const doc of docs) {
++		if (doc.path)
++			links.set(
++				`docs/${doc.path}`,
++				`/documentation/${encodeURIComponent(doc.id.replace(/^doc-/, ""))}`,
++			);
++	}
++	for (const decision of decisions) {
++		if (decision.path)
++			links.set(
++				`decisions/${decision.path}`,
++				`/decisions/${encodeURIComponent(decision.id.replace(/^decision-/, ""))}`,
++			);
++	}
++	for (const task of tasks) {
++		if (task.source && !["local", "completed", "archive"].includes(task.source)) continue;
++		const path = taskDocumentPath(task);
++		if (!path) continue;
++		links.set(path, task.source === "completed" || task.source === "archive"
++			? `/milestones?taskPath=${encodeURIComponent(path)}`
++			: `/tasks/${encodeURIComponent(task.id)}`);
++	}
++	// Preserve exact filename links written before a milestone archive moved its cards.
++	for (const task of tasks) {
++		if (task.source !== "completed") continue;
++		const path = taskDocumentPath(task);
++		if (!path) continue;
++		const previousPath = path.replace(/^completed\//, "tasks/");
++		if (!links.has(previousPath)) links.set(previousPath, `/milestones?taskPath=${encodeURIComponent(path)}`);
++	}
++	return links;
++}
++
++export function resolveDocumentLink(
++	href: string,
++	sourcePath: string,
++	links: ReadonlyMap<string, string>,
++): string {
++	if (!href || href.startsWith("#") || /^[a-z][a-z\d+.-]*:|^[/\\]/i.test(href))
++		return href;
++	const hashIndex = href.indexOf("#");
++	const fragment = hashIndex < 0 ? "" : href.slice(hashIndex);
++	const rawPath = hashIndex < 0 ? href : href.slice(0, hashIndex);
++	let path: string;
++	try {
++		path = decodeURIComponent(rawPath);
++	} catch {
++		return href;
++	}
++	if (
++		!path.endsWith(".md") ||
++		/[\\?\p{Cc}]/u.test(path) ||
++		path.startsWith("/")
++	)
++		return href;
++	const parts = sourcePath.split("/").slice(0, -1);
++	for (const part of path.split("/")) {
++		if (!part || part === ".") continue;
++		if (part === "..") {
++			if (parts.length === 0) return href;
++			parts.pop();
++		} else parts.push(part);
++	}
++	const resolved = parts.join("/");
++	const route =
++		links.get(resolved) ??
++		(/^archive\/(docs|decisions)\/.+\.md$/.test(resolved)
++			? `/archive?path=${encodeURIComponent(resolved)}`
++			: undefined);
++	return route ? `${route}${fragment}` : href;
++}

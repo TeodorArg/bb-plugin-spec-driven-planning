@@ -1,0 +1,60 @@
+--- a/src/server/index.ts
++++ b/src/server/index.ts
+@@ -475,6 +475,9 @@
+ 						GET: async () => await this.handleListMilestones(),
+ 						POST: async (req: Request) => await this.handleCreateMilestone(req),
+ 					},
++					"/api/milestones/tasks": {
++						GET: async () => await this.handleListMilestoneTasks(),
++					},
+ 					"/api/milestones/archived": {
+ 						GET: async () => await this.handleListArchivedMilestones(),
+ 					},
+@@ -1601,6 +1604,23 @@
+ 		} catch (error) {
+ 			console.error("Error listing archived milestones:", error);
+ 			return Response.json([]);
++		}
++	}
++
++	private async handleListMilestoneTasks(): Promise<Response> {
++		try {
++			const [localTasks, completedTasks, archivedTasks] = await Promise.all([
++				this.core.filesystem.listTasks(),
++				this.core.filesystem.listCompletedTasks(),
++				this.core.filesystem.listArchivedTasks(),
++			]);
++			return Response.json([
++				...localTasks.map(task => ({ ...task, source: "local" })),
++				...completedTasks.map(task => ({ ...task, source: "completed" })),
++				...archivedTasks.map(task => ({ ...task, source: "archive" })),
++			]);
++		} catch (error) {
++			return Response.json({ error: error instanceof Error ? error.message : "Failed to load milestone tasks" }, { status: 500 });
+ 		}
+ 	}
+ 
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -82,7 +82,7 @@
+ 	filePath?: string;
+ 	// Metadata fields
+ 	lastModified?: Date;
+-	source?: "local" | "remote" | "completed" | "local-branch";
++	source?: "local" | "remote" | "completed" | "archive" | "local-branch";
+ 	/** Optional per-task callback command to run on status change (overrides global config) */
+ 	onStatusChange?: string;
+ }
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -616,6 +616,10 @@
+ 			throw new Error(data.error || "Failed to archive milestone");
+ 		}
+ 		return response.json();
++	}
++
++	async fetchMilestoneTasks(): Promise<Task[]> {
++		return this.fetchJson<Task[]>(`${API_BASE}/milestones/tasks`);
+ 	}
+ 
+ 	async fetchStatistics(): Promise<

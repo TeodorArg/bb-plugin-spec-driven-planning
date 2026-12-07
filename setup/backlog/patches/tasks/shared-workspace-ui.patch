@@ -1,0 +1,337 @@
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -7,0 +8 @@
++import OpenSpecSourceDetail from './components/OpenSpecSourceDetail';
+@@ -261,0 +263 @@
++  const [sourceVersion, setSourceVersion] = useState(0);
+@@ -825 +827,2 @@
+-        // Fetch changes missed while the connection was unavailable.
++        // Refresh even on the first connection to cover changes during initial loading.
++        if (!disposed) setSourceVersion(version => version + 1);
+@@ -852,0 +856,2 @@
++        } else if (event.data === "sources-updated") {
++          setSourceVersion(version => version + 1);
+@@ -1070,0 +1076 @@
++            <Route path="openspec-source" element={<OpenSpecSourceDetail sourceVersion={sourceVersion} />} />
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -76 +76,2 @@
+-export type TaskUpdateRequest = Omit<Partial<Task>, "milestone" | "dueDate" | "project"> & {
++export type TaskUpdateRequest = Omit<Partial<Task>, "milestone" | "dueDate" | "project" | "parentTaskId"> & {
++	parentTaskId?: string | null;
+@@ -577 +578 @@
+-		title: string,
++		title?: string,
+@@ -578,0 +580 @@
++		description?: string,
+@@ -585 +587 @@
+-			body: JSON.stringify({ title, dueDate }),
++			body: JSON.stringify({ title, dueDate, description }),
+--- a/src/web/utils/document-links.ts
++++ b/src/web/utils/document-links.ts
+@@ -52,0 +53,2 @@
++	const openSpecLink = openSpecSourceLink(href, sourcePath);
++	if (openSpecLink) return openSpecLink;
+@@ -85,0 +88,18 @@
++
++// OpenSpec artifacts live outside Backlog's document directory.
++export function openSpecSourceLink(href: string, sourcePath = "tasks/task.md"): string | undefined {
++	if (!href || /[\\?\p{Cc}]/u.test(href) || /^[a-z][a-z\d+.-]*:|^\//i.test(href)) return undefined;
++	const [rawPath, fragment] = href.split("#", 2);
++	let path: string;
++	try { path = decodeURIComponent(rawPath ?? ""); } catch { return undefined; }
++	const base = sourcePath.startsWith("openspec/") ? sourcePath : `backlog/${sourcePath}`;
++	const parts = path.startsWith("openspec/") ? [] : base.split("/").slice(0, -1);
++	for (const part of path.split("/")) {
++		if (!part || part === ".") continue;
++		if (part === "..") { if (!parts.length) return undefined; parts.pop(); }
++		else parts.push(part);
++	}
++	const resolved = parts.join("/");
++	if (!/^openspec\/(?:specs\/.+\/spec|changes\/.+\/(?:proposal|design|tasks|spec))\.md$/.test(resolved)) return undefined;
++	return `/openspec-source?path=${encodeURIComponent(resolved)}${fragment ? `#${fragment}` : ""}`;
++}
+--- a/src/web/components/TaskDetailsModal.tsx
++++ b/src/web/components/TaskDetailsModal.tsx
+@@ -20,0 +21 @@
++import { openSpecSourceLink, taskDocumentPath } from "../utils/document-links";
+@@ -63 +64,2 @@
+-type InlineMetaUpdatePayload = Omit<Partial<Task>, "milestone"> & {
++type InlineMetaUpdatePayload = Omit<Partial<Task>, "milestone" | "parentTaskId"> & {
++  parentTaskId?: string | null;
+@@ -843,0 +846 @@
++        ...(isCreateMode ? { references } : {}),
+@@ -941,0 +945 @@
++    if (updates.parentTaskId !== undefined) setParentTaskId(updates.parentTaskId ?? "");
+@@ -949,0 +954 @@
++        if (updates.parentTaskId !== undefined) setParentTaskId(task.parentTaskId ?? "");
+@@ -1287 +1292 @@
+-                  <MermaidMarkdown source={description} />
++                  <MermaidMarkdown source={description} sourcePath={task ? taskDocumentPath(task as Task) : undefined} />
+@@ -1373,0 +1379,2 @@
++                        ) : openSpecSourceLink(ref) ? (
++                          <a href={openSpecSourceLink(ref)} className="text-sm text-blue-600 dark:text-blue-400 hover:underline break-all">{ref}</a>
+@@ -1400 +1407 @@
+-              {mode === "preview" && !isReadOnly && (
++              {(mode === "preview" || isCreateMode) && !isReadOnly && (
+@@ -1512,0 +1520,2 @@
++                        ) : openSpecSourceLink(doc) ? (
++                          <a href={openSpecSourceLink(doc)} className="text-sm text-blue-600 dark:text-blue-400 hover:underline break-all">{doc}</a>
+@@ -1610 +1619 @@
+-                  <MermaidMarkdown source={plan} />
++                  <MermaidMarkdown source={plan} sourcePath={task ? taskDocumentPath(task as Task) : undefined} />
+@@ -1634 +1643 @@
+-                  <MermaidMarkdown source={notes} />
++                  <MermaidMarkdown source={notes} sourcePath={task ? taskDocumentPath(task as Task) : undefined} />
+@@ -1711 +1720 @@
+-                  <MermaidMarkdown source={finalSummary} />
++                  <MermaidMarkdown source={finalSummary} sourcePath={task ? taskDocumentPath(task as Task) : undefined} />
+@@ -1885 +1894 @@
+-          {isCreateMode && (
++          {
+@@ -1892 +1901,2 @@
+-                onChange={(event) => setParentTaskId(event.target.value)}
++                onChange={(event) => isCreateMode ? setParentTaskId(event.target.value) : void handleInlineMetaUpdate({ parentTaskId: event.target.value || null })}
++                disabled={isReadOnly}
+@@ -1895 +1905 @@
+-                {localAvailableTasks.map((candidate) => (
++                {localAvailableTasks.filter((candidate) => candidate.id !== task?.id).map((candidate) => (
+@@ -1902 +1912 @@
+-          )}
++          }
+--- a/src/web/components/MilestonesPage.tsx
++++ b/src/web/components/MilestonesPage.tsx
+@@ -1 +1 @@
+-import React, { useMemo, useState, useCallback } from "react";
++import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
+@@ -63,0 +64 @@
++	const [newMilestoneDescription, setNewMilestoneDescription] = useState("");
+@@ -109,0 +111 @@
++	const [editMilestoneDescription, setEditMilestoneDescription] = useState("");
+@@ -110,0 +113 @@
++	const editBaseline = useRef({ title: "", description: "", dueDate: "" });
+@@ -260,0 +264 @@
++		setNewMilestoneDescription("");
+@@ -277 +281 @@
+-			await apiClient.createMilestone(value, undefined, newMilestoneDueDate || undefined);
++			await apiClient.createMilestone(value, newMilestoneDescription, newMilestoneDueDate || undefined);
+@@ -279,0 +284 @@
++		setNewMilestoneDescription("");
+@@ -334,0 +340,20 @@
++	useEffect(() => {
++		if (!editingBucket?.milestone) return;
++		const current = milestoneEntities.find(item => milestoneKey(item.id) === milestoneKey(editingBucket.milestone));
++		if (!current) return;
++		const baseline = editBaseline.current;
++		const dueDate = current.dueDate ?? "";
++		if (editMilestoneName === baseline.title || editMilestoneName === current.title) {
++			setEditMilestoneName(current.title);
++			baseline.title = current.title;
++		}
++		if (editMilestoneDescription === baseline.description || editMilestoneDescription === current.description) {
++			setEditMilestoneDescription(current.description);
++			baseline.description = current.description;
++		}
++		if (editMilestoneDueDate === baseline.dueDate || editMilestoneDueDate === dueDate) {
++			setEditMilestoneDueDate(dueDate);
++			baseline.dueDate = dueDate;
++		}
++	}, [editingBucket, milestoneEntities]);
++
+@@ -340,0 +366,2 @@
++		setEditMilestoneDescription(milestone?.description ?? "");
++		editBaseline.current = { title: milestone?.title ?? bucket.label ?? bucket.milestone, description: milestone?.description ?? "", dueDate: milestone?.dueDate ?? "" };
+@@ -349,0 +377 @@
++		setEditMilestoneDescription("");
+@@ -377 +405,20 @@
+-		const previousLabel = bucket.label || bucket.milestone;
++		const current = milestoneEntities.find(item => milestoneKey(item.id) === milestoneKey(bucket.milestone));
++		if (!current) {
++			setModalError("Milestone is no longer available. Close and reopen the form.");
++			return;
++		}
++		const baseline = editBaseline.current;
++		const titleChanged = value !== baseline.title;
++		const descriptionChanged = editMilestoneDescription !== baseline.description;
++		const dueDateChanged = editMilestoneDueDate !== baseline.dueDate;
++		if ((titleChanged && current.title !== baseline.title && current.title !== value)
++			|| (descriptionChanged && current.description !== baseline.description && current.description !== editMilestoneDescription)
++			|| (dueDateChanged && (current.dueDate ?? "") !== baseline.dueDate && (current.dueDate ?? "") !== editMilestoneDueDate)) {
++			setModalError("This milestone changed in the same field. Close and reopen the form to review the current values.");
++			return;
++		}
++		if (!titleChanged && !descriptionChanged && !dueDateChanged) {
++			closeEditModal();
++			return;
++		}
++		const previousLabel = current.title;
+@@ -383,3 +430,2 @@
+-			await apiClient.updateMilestone(bucket.milestone, value, editMilestoneDueDate || null);
+-			closeEditModal();
+-			setSuccess(previousLabel === value ? `Updated milestone "${value}"` : `Renamed milestone "${previousLabel}" to "${value}"`);
++			const result = await apiClient.updateMilestone(bucket.milestone, titleChanged ? value : undefined, dueDateChanged ? editMilestoneDueDate || null : undefined, descriptionChanged ? editMilestoneDescription : undefined);
++			if (!result.success) throw new Error(result.message || "Failed to update milestone.");
+@@ -388,0 +435,2 @@
++			closeEditModal();
++			setSuccess(previousLabel === value ? `Updated milestone "${value}"` : `Renamed milestone "${previousLabel}" to "${value}"`);
+@@ -523,0 +572 @@
++							{milestoneEntity && <p className="text-xs text-gray-500 dark:text-gray-400">{milestoneEntity.id}</p>}
+@@ -1004,0 +1054,4 @@
++						<label htmlFor="new-milestone-description" className="text-sm font-medium text-gray-900 dark:text-gray-100">Description</label>
++						<textarea id="new-milestone-description" value={newMilestoneDescription} onChange={(event) => setNewMilestoneDescription(event.target.value)} className="w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500" />
++					</div>
++					<div className="space-y-2">
+@@ -1055,0 +1109,4 @@
++						<label htmlFor="edit-milestone-description" className="text-sm font-medium text-gray-900 dark:text-gray-100">Description</label>
++						<textarea id="edit-milestone-description" value={editMilestoneDescription} onChange={(event) => setEditMilestoneDescription(event.target.value)} className="w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500" />
++					</div>
++					<div className="space-y-2">
+--- /dev/null
++++ b/src/web/utils/document-links.test.ts
+@@ -0,0 +1,10 @@
++import { expect, test } from "bun:test";
++import { openSpecSourceLink, resolveDocumentLink } from "./document-links";
++
++test("routes only OpenSpec artifacts and resolves relative source links", () => {
++	expect(openSpecSourceLink("openspec/specs/example/spec.md")).toBe("/openspec-source?path=openspec%2Fspecs%2Fexample%2Fspec.md");
++	expect(resolveDocumentLink("../../openspec/changes/demo/design.md#details", "tasks/task.md", new Map())).toBe("/openspec-source?path=openspec%2Fchanges%2Fdemo%2Fdesign.md#details");
++	expect(openSpecSourceLink("../../specs/example/spec.md", "openspec/changes/demo/design.md")).toBe("/openspec-source?path=openspec%2Fspecs%2Fexample%2Fspec.md");
++	expect(openSpecSourceLink("openspec/secrets.md")).toBeUndefined();
++	expect(openSpecSourceLink("https://example.org/openspec/specs/example/spec.md")).toBeUndefined();
++});
+--- /dev/null
++++ b/src/web/components/OpenSpecSourceDetail.tsx
+@@ -0,0 +1,34 @@
++import { useEffect, useState } from "react";
++import { useSearchParams } from "react-router-dom";
++import { useTheme } from "../contexts/ThemeContext";
++import MermaidMarkdown from "./MermaidMarkdown";
++
++type Source = { path: string; content: string; state: "current-specification" | "active-change" | "archived-change" };
++
++export default function OpenSpecSourceDetail({ sourceVersion }: { sourceVersion: number }) {
++	const [params] = useSearchParams();
++	const path = params.get("path") ?? "";
++	const [source, setSource] = useState<Source | null>(null);
++	const [error, setError] = useState<string | null>(null);
++	const { theme } = useTheme();
++	useEffect(() => {
++		const controller = new AbortController();
++		setSource(null);
++		setError(null);
++		fetch(`/api/openspec/source?path=${encodeURIComponent(path)}`, { signal: controller.signal })
++			.then(response => { if (!response.ok) throw new Error(`Source unavailable (${response.status})`); return response.json(); })
++			.then(result => { if (!controller.signal.aborted) setSource(result); })
++			.catch(err => { if (!controller.signal.aborted) setError(err.message); });
++		return () => controller.abort();
++	}, [path, sourceVersion]);
++	if (error) return <p role="alert" className="p-8">{error}</p>;
++	if (!source) return <p role="status" className="p-8">Loading source...</p>;
++	const labels = { "current-specification": "Current specification", "active-change": "Active change", "archived-change": "Archived change" };
++	return <div className="p-8" data-color-mode={theme}>
++		<h1 className="break-all text-2xl font-bold text-gray-900 dark:text-white">{source.path}</h1>
++		<p className="mb-6 text-sm text-gray-500 dark:text-gray-400">{labels[source.state]} - Read only - Backlog equivalent: not identified</p>
++		<div className="prose prose-sm !max-w-none p-6 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
++			<MermaidMarkdown source={source.content} sourcePath={source.path} />
++		</div>
++	</div>;
++}
+--- /dev/null
++++ b/src/web/components/OpenSpecSourceDetail.test.tsx
+@@ -0,0 +1,49 @@
++import { afterEach, expect, test } from "bun:test";
++import { JSDOM } from "jsdom";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { MemoryRouter } from "react-router-dom";
++import { ThemeProvider } from "../contexts/ThemeContext";
++import OpenSpecSourceDetail from "./OpenSpecSourceDetail";
++
++const originalFetch = globalThis.fetch;
++const originalRaf = globalThis.requestAnimationFrame;
++const originalCancelRaf = globalThis.cancelAnimationFrame;
++let root: Root | undefined;
++afterEach(() => {
++	if (root) act(() => root?.unmount());
++	root = undefined;
++	globalThis.fetch = originalFetch;
++	globalThis.requestAnimationFrame = originalRaf;
++	globalThis.cancelAnimationFrame = originalCancelRaf;
++});
++
++test("refreshes the open source, ignores stale responses and displays failures", async () => {
++	const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
++	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++	globalThis.window = dom.window as unknown as Window & typeof globalThis;
++	globalThis.document = dom.window.document as unknown as Document;
++	globalThis.localStorage = dom.window.localStorage as unknown as Storage;
++	globalThis.requestAnimationFrame = callback => setTimeout(() => callback(0), 0) as unknown as number;
++	globalThis.cancelAnimationFrame = id => clearTimeout(id);
++	let resolveOld: (response: Response) => void = () => {};
++	let calls = 0;
++	globalThis.fetch = (() => {
++		calls++;
++		if (calls === 1) return new Promise<Response>(resolve => { resolveOld = resolve; });
++		if (calls === 2) return Promise.resolve(new Response(JSON.stringify({ path: "openspec/specs/example/spec.md", content: "Current content", state: "current-specification" })));
++		return Promise.resolve(new Response("unavailable", { status: 503 }));
++	}) as unknown as typeof globalThis.fetch;
++	const container = document.getElementById("root")!;
++	root = createRoot(container);
++	const render = (version: number) => root?.render(<MemoryRouter initialEntries={["/openspec-source?path=openspec%2Fspecs%2Fexample%2Fspec.md"]}><ThemeProvider><OpenSpecSourceDetail sourceVersion={version} /></ThemeProvider></MemoryRouter>);
++	await act(async () => { render(0); });
++	await act(async () => { render(1); });
++	expect(container.textContent).toContain("Current content");
++	await act(async () => { resolveOld(new Response(JSON.stringify({ path: "old", content: "Stale content", state: "active-change" }))); });
++	expect(container.textContent).toContain("Current content");
++	expect(container.textContent).not.toContain("Stale content");
++	await act(async () => { render(2); });
++	expect(container.querySelector('[role="alert"]')?.textContent).toContain("503");
++	expect(calls).toBe(3);
++});
+--- a/src/test/web-milestones-page-search.test.tsx
++++ b/src/test/web-milestones-page-search.test.tsx
+@@ -304 +304 @@
+-		let updateArgs: [string, string, string | null | undefined] | undefined;
++		let updateArgs: [string, string | undefined, string | null | undefined] | undefined;
+@@ -306 +306 @@
+-		apiClient.updateMilestone = async (id: string, title: string, dueDate?: string | null) => {
++		apiClient.updateMilestone = async (id: string, title?: string, dueDate?: string | null) => {
+@@ -308 +308 @@
+-			return { success: true, milestone: { ...milestoneEntities[0]!, title } };
++			return { success: true, milestone: { ...milestoneEntities[0]!, title: title ?? milestoneEntities[0]!.title } };
+@@ -333,0 +334,21 @@
++	});
++
++	it("keeps live updates in pristine fields and submits only the locally edited field", async () => {
++		let updateArgs: Parameters<typeof apiClient.updateMilestone> | undefined;
++		apiClient.updateMilestone = async (...args) => { updateArgs = args; return { success: true }; };
++		const container = renderPage();
++		clickElement(Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("Edit"))!);
++		const title = container.querySelector("#edit-milestone-name") as HTMLInputElement;
++		const description = container.querySelector("#edit-milestone-description") as HTMLTextAreaElement;
++		const rerender = (titleValue: string, descriptionValue: string) => act(() => {
++			activeRoot?.render(<MemoryRouter><MilestonesPage tasks={baseTasks} statuses={["To Do", "In Progress", "Done"]} milestoneEntities={[{ ...milestoneEntities[0]!, title: titleValue, description: descriptionValue }, milestoneEntities[1]!]} archivedMilestones={[]} onEditTask={() => {}} /></MemoryRouter>);
++		});
++		rerender("Remote title", "Remote description");
++		expect(title.value).toBe("Remote title");
++		expect(description.value).toBe("Remote description");
++		setInputValue(title, "Local title");
++		rerender("Remote title", "New remote description");
++		expect(title.value).toBe("Local title");
++		expect(description.value).toBe("New remote description");
++		await submitForm(title.closest("form")!);
++		expect(updateArgs).toEqual(["m-1", "Local title", undefined, undefined]);
+@@ -335,0 +357,13 @@
++	it("stops a same-field conflict rather than overwriting it", async () => {
++		let called = false;
++		apiClient.updateMilestone = async () => { called = true; return { success: true }; };
++		const container = renderPage();
++		clickElement(Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("Edit"))!);
++		const title = container.querySelector("#edit-milestone-name") as HTMLInputElement;
++		setInputValue(title, "Local title");
++		act(() => activeRoot?.render(<MemoryRouter><MilestonesPage tasks={baseTasks} statuses={["To Do", "In Progress", "Done"]} milestoneEntities={[{ ...milestoneEntities[0]!, title: "Remote title" }, milestoneEntities[1]!]} archivedMilestones={[]} onEditTask={() => {}} /></MemoryRouter>));
++		await submitForm(title.closest("form")!);
++		expect(called).toBe(false);
++		expect(container.textContent).toContain("changed in the same field");
++	});
++

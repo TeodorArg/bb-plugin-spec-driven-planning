@@ -1,0 +1,55 @@
+{
+  "name": "bb-plugin-family-planning",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "kanban",
+    "backlog-md",
+    "openspec",
+    "milestones",
+    "project-planning"
+  ],
+  "engines": {
+    "bb": ">=0.51",
+    "bbPluginSdk": ">=0.6.216"
+  },
+  "bb": {
+    "name": "Spec-Driven Planning",
+    "description": "Manage Backlog.md tasks on individual or shared boards and explore the OpenSpec changes behind them. Available in English and Russian.",
+    "branding": {
+      "icon": "ListTodo"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "bbMarketplace": {
+    "category": "tasks-and-workflows",
+    "screenshots": [
+      "./screenshots/board.png",
+      "./screenshots/openspec.png"
+    ]
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.216",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "react": "^19.0.0",
+    "typescript": "^5.7.0"
+  },
+  "author": "TeodorArg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TeodorArg/bb-plugin-family-planning.git"
+  },
+  "scripts": {
+    "build": "bb plugin build . && node scripts/normalize-sourcemap.mjs",
+    "test": "node --experimental-strip-types --test *.test.mjs",
+    "typecheck": "tsc --noEmit"
+  }
+}

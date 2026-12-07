@@ -1,0 +1,128 @@
+--- a/src/core/backlog.ts
++++ b/src/core/backlog.ts
+@@ -1,4 +1,4 @@
+-import { rename as moveFile, readFile, stat, unlink, writeFile } from "node:fs/promises";
++import { constants, copyFile, lstat, mkdir, rename as moveFile, readFile, stat, unlink, writeFile } from "node:fs/promises";
+ import { basename, dirname, isAbsolute, join, relative } from "node:path";
+ import { DEFAULT_DIRECTORIES, DEFAULT_STATUSES, FALLBACK_STATUS } from "../constants/index.ts";
+ import {
+@@ -97,6 +97,7 @@
+ import { attachSubtaskSummaries } from "../utils/task-subtasks.ts";
+ import { formatValidTaskTypeValues, resolveTaskTypeValue } from "../utils/task-type-config.ts";
+ import { upsertTaskUpdatedDate } from "../utils/task-updated-date.ts";
++import { resolveMilestoneInputForStorage } from "../utils/milestone-storage.ts";
+ import { isTerminalStatus } from "../utils/terminal-status.ts";
+ import { migrateConfig, needsMigration } from "./config-migration.ts";
+ import { ContentStore, type TaskCorpusSnapshot } from "./content-store.ts";
+@@ -3344,34 +3345,76 @@
+ 		identifier: string,
+ 		autoCommit?: boolean,
+ 	): Promise<{ success: boolean; sourcePath?: string; targetPath?: string; milestone?: Milestone }> {
+-		// Read the config before the move, so a config Backlog refuses to read aborts the command
+-		// while the milestone is still active rather than after it has been archived.
+ 		const autoCommitEnabled = await this.shouldAutoCommit(autoCommit);
+-		const result = await this.fs.archiveMilestone(identifier);
+-
+-		if (result.success && result.sourcePath && result.targetPath && autoCommitEnabled) {
+-			const repoRoot = await this.git.stageFileMove(result.sourcePath, result.targetPath);
+-			const label = result.milestone?.id ? ` ${result.milestone.id}` : "";
+-			const commitPaths = [result.sourcePath, result.targetPath];
++		const [initialTasks, initialCompleted, initialMilestones, initialArchived] = await Promise.all([
++			this.fs.listTasks(), this.fs.listCompletedTasks(), this.fs.listMilestones(), this.fs.listArchivedMilestones(),
++		]);
++		const initialId = resolveMilestoneInputForStorage(identifier, initialMilestones, initialArchived);
++		const lockedTasks = [...initialTasks, ...initialCompleted].filter(task =>
++			task.milestone && resolveMilestoneInputForStorage(task.milestone, initialMilestones, initialArchived) === initialId,
++		);
++		return await this.fs.withTaskLocks(lockedTasks, async () => await this.withCreateLock(async () => {
++			const [activeMilestones, archivedMilestones, localTasks, completedTasks, config] = await Promise.all([
++				this.fs.listMilestones(), this.fs.listArchivedMilestones(), this.fs.listTasks(),
++				this.fs.listCompletedTasks(), this.fs.loadConfig(),
++			]);
++			const milestoneId = resolveMilestoneInputForStorage(identifier, activeMilestones, archivedMilestones);
++			const milestone = activeMilestones.find(item => item.id === milestoneId);
++			if (!milestone) return { success: false };
++			const sourcePath = await this.fs.getMilestoneFilePath(milestone.id);
++			if (!sourcePath) return { success: false };
++			const targetPath = join(this.fs.archiveMilestonesDir, basename(sourcePath));
++			const allTasks = [...localTasks, ...completedTasks];
++			const members = allTasks.filter(task => task.milestone && resolveMilestoneInputForStorage(task.milestone, activeMilestones, archivedMilestones) === milestone.id);
++			const blockers: string[] = [];
++			if (archivedMilestones.some(item => item.id === milestone.id)) blockers.push(`Archived milestone ID already exists: ${milestone.id}`);
++			const moves: Array<{ from: string; to: string }> = [];
++			const statuses = config?.statuses ?? [...DEFAULT_STATUSES];
++			for (const task of members) {
++				if (!lockedTasks.some(locked => locked.filePath === task.filePath && taskIdsEqual(locked.id, task.id))) blockers.push(`${task.id}: task changed during archive preparation; retry`);
++				if (!isTerminalStatus(task.status, statuses)) blockers.push(`${task.id} (${task.status}) at ${task.filePath}`);
++				if (!task.filePath) { blockers.push(`${task.id}: missing file path`); continue; }
++				const collisions = allTasks.filter(candidate => candidate.filePath !== task.filePath && taskIdsEqual(candidate.id, task.id));
++				if (collisions.length) blockers.push(`${task.id}: ID conflict with ${collisions.map(candidate => candidate.filePath).join(", ")}`);
++				if (dirname(task.filePath) === this.fs.completedDir) continue;
++				moves.push({ from: task.filePath, to: join(this.fs.completedDir, basename(task.filePath)) });
++			}
++			moves.push({ from: sourcePath, to: targetPath });
++			for (const move of moves) {
++				if (moves.some(other => other !== move && other.to === move.to)) blockers.push(`Duplicate destination: ${move.to}`);
++				if (!(await lstat(move.from)).isFile()) blockers.push(`Only regular files can be archived: ${move.from}`);
++				try { await lstat(move.to); blockers.push(`Destination already exists: ${move.to}`); }
++				catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
++			}
++			if (blockers.length) throw new Error(`Cannot archive milestone ${milestone.id}. Blockers: ${blockers.join("; ")}`);
++			const copied: typeof moves = [];
++			const removed: typeof moves = [];
++			const commitPaths = moves.flatMap(move => [move.from, move.to]);
++			let repoRoot: string | null | undefined;
++			let stagingAttempted = false;
+ 			try {
+-				await this.git.commitFiles(`backlog: Archive milestone${label}`, commitPaths, repoRoot);
++				// Reserve every destination without overwriting before removing any source.
++				for (const move of moves) { await mkdir(dirname(move.to), { recursive: true }); await copyFile(move.from, move.to, constants.COPYFILE_EXCL); copied.push(move); }
++				for (const move of moves) { await unlink(move.from); removed.push(move); }
++				if (autoCommitEnabled) {
++					for (const move of moves) { stagingAttempted = true; repoRoot = await this.git.stageFileMove(move.from, move.to); }
++					await this.git.commitFiles(`backlog: Archive milestone ${milestone.id}`, commitPaths, repoRoot);
++				}
+ 			} catch (error) {
+-				await this.git.resetPaths(commitPaths, repoRoot);
+-				try {
+-					await moveFile(result.targetPath, result.sourcePath);
+-				} catch {
+-					// Ignore rollback failure and propagate original commit error.
+-				}
++				const rollbackFailures: string[] = [];
++				if (stagingAttempted) { try { await this.git.resetPaths(commitPaths, repoRoot); } catch { rollbackFailures.push("Git index reset"); } }
++				for (const move of copied.reverse()) {
++					try {
++						if (removed.includes(move)) await copyFile(move.to, move.from, constants.COPYFILE_EXCL);
++						await unlink(move.to);
++					} catch { rollbackFailures.push(`${move.to} -> ${move.from}`); }
++				}
++				if (rollbackFailures.length) throw new Error(`Milestone archive failed: ${error instanceof Error ? error.message : String(error)}. Rollback failed: ${rollbackFailures.join("; ")}`);
+ 				throw error;
+ 			}
+-		}
+-
+-		return {
+-			success: result.success,
+-			sourcePath: result.sourcePath,
+-			targetPath: result.targetPath,
+-			milestone: result.milestone,
+-		};
++			if (this.contentStore) await this.contentStore.refreshTasks();
++			return { success: true, sourcePath, targetPath, milestone };
++		}));
+ 	}
+ 
+ 	async renameMilestone(
+--- a/src/mcp/tools/milestones/handlers.ts
++++ b/src/mcp/tools/milestones/handlers.ts
+@@ -629,7 +629,8 @@
+ 			}
+ 		}
+ 
+-		const archiveResult = await this.core.archiveMilestone(sourceMilestone.id, false);
++		// Remove retains its explicit clear/keep/reassign policy.
++		const archiveResult = await this.core.filesystem.archiveMilestone(sourceMilestone.id);
+ 		if (!archiveResult.success) {
+ 			let detailSuffix = "";
+ 			if (taskHandling !== "keep") {

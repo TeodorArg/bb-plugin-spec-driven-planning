@@ -1,0 +1,600 @@
+--- a/src/file-system/operations.ts
++++ b/src/file-system/operations.ts
+@@ -1 +1,2 @@
+-import { lstat, mkdir, readdir, rename, stat, unlink } from "node:fs/promises";
++import { link, lstat, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
++import { randomUUID } from "node:crypto";
+@@ -3,0 +5 @@
++import matter from "gray-matter";
+@@ -56,0 +59 @@
++	required?: boolean;
+@@ -618 +621 @@
+-		if (process.env.USE_GLOBAL_TASK_ID_LOCK?.toLowerCase() === "false") {
++		if (!options.required && process.env.USE_GLOBAL_TASK_ID_LOCK?.toLowerCase() === "false") {
+@@ -1704,3 +1706,0 @@
+-	private rewriteDefaultMilestoneDescription(rawContent: string, previousTitle: string, nextTitle: string): string {
+-		const defaultDescription = `Milestone: ${previousTitle}`;
+-		const descriptionSectionPattern = /(##\s+Description\s*(?:\r?\n)+)([\s\S]*?)(?=(?:\r?\n)##\s+|$)/i;
+@@ -1708,9 +1707,0 @@
+-		return rawContent.replace(descriptionSectionPattern, (fullSection, heading: string, body: string) => {
+-			if (body.trim() !== defaultDescription) {
+-				return fullSection;
+-			}
+-			const trailingWhitespace = body.match(/\s*$/)?.[0] ?? "";
+-			return `${heading}Milestone: ${nextTitle}${trailingWhitespace}`;
+-		});
+-	}
+-
+@@ -1813,0 +1805,6 @@
++		try {
++			await readdir(milestonesDir);
++		} catch (error) {
++			if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
++			throw error;
++		}
+@@ -1819,0 +1817 @@
++			const content = await Bun.file(join(milestonesDir, file)).text();
+@@ -1821 +1818,0 @@
+-				const content = await Bun.file(join(milestonesDir, file)).text();
+@@ -1831,5 +1828 @@
+-		try {
+-			return await this.listMilestonesInDirectory(await this.getMilestonesDir());
+-		} catch {
+-			return [];
+-		}
++		return await this.listMilestonesInDirectory(await this.getMilestonesDir());
+@@ -1839,5 +1832 @@
+-		try {
+-			return await this.listMilestonesInDirectory(await this.getArchiveMilestonesDir());
+-		} catch {
+-			return [];
+-		}
++		return await this.listMilestonesInDirectory(await this.getArchiveMilestonesDir());
+@@ -1852,6 +1841,2 @@
+-		try {
+-			const milestoneMatch = await this.findMilestoneFile(id, "active");
+-			return milestoneMatch?.milestone ?? null;
+-		} catch (_error) {
+-			return null;
+-		}
++		const milestoneMatch = await this.findMilestoneFile(id, "active");
++		return milestoneMatch?.milestone ?? null;
+@@ -1920 +1905 @@
+-		});
++		}, { required: true });
+@@ -1926,0 +1912 @@
++		description?: string,
+@@ -1955 +1940,0 @@
+-			targetPath = join(milestonesDir, targetFilename);
+@@ -1956,0 +1942 @@
++			targetPath = normalizedTitle === milestone.title ? sourcePath : join(milestonesDir, targetFilename);
+@@ -1958,14 +1944,33 @@
+-			const nextRawContent = this.rewriteDefaultMilestoneDescription(
+-				milestone.rawContent,
+-				milestone.title,
+-				normalizedTitle,
+-			);
+-			const nextDueDate = dueDate === undefined ? milestone.dueDate : normalizedDueDate;
+-			const updatedContent = this.serializeMilestoneContent(milestone.id, normalizedTitle, nextRawContent, nextDueDate);
+-
+-			if (sourcePath !== targetPath) {
+-				if (await Bun.file(targetPath).exists()) {
+-					return { success: false };
+-				}
+-				await rename(sourcePath, targetPath);
+-				movedFile = true;
++			const split = originalContent.match(/^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n)([\s\S]*)$/);
++			if (!split) throw new Error("Invalid milestone frontmatter");
++			let frontmatter = split[2]!;
++			const setField = (name: string, value: string | undefined) => {
++				let depth = 0;
++				let start = 0;
++				let key: string | undefined;
++				let keyStart = 0;
++				let range: [number, number] | undefined;
++				const engine = (matter as unknown as { engines: { yaml: { parse: (text: string, options: object) => unknown } } }).engines.yaml;
++				engine.parse(frontmatter, { listener: (event: string, state: { position: number; result: unknown }) => {
++					if (event === "open") { depth++; if (depth === 2) start = state.position; return; }
++					if (depth === 2) {
++						if (key === undefined) { key = String(state.result); keyStart = start; }
++						else { if (key === name) range = [keyStart, state.position]; key = undefined; }
++					}
++					depth--;
++				} });
++				if (range) {
++					const [from, to] = range;
++					const endsNewline = /\r?\n$/.test(frontmatter.slice(from, to));
++					const ending = endsNewline ? (frontmatter.includes("\r\n") ? "\r\n" : "\n") : "";
++					frontmatter = frontmatter.slice(0, from) + (value === undefined ? "" : `${name}: ${JSON.stringify(value)}${ending}`) + frontmatter.slice(to);
++				} else if (value !== undefined) frontmatter += `${frontmatter.includes("\r\n") ? "\r\n" : "\n"}${name}: ${JSON.stringify(value)}`;
++			};
++			if (normalizedTitle !== milestone.title) setField("title", normalizedTitle);
++			if (dueDate !== undefined) setField("due_date", normalizedDueDate);
++			let body = split[4]!;
++			if (description !== undefined) {
++				const pattern = /(^##[ \t]+Description[ \t]*\r?\n)([\s\S]*?)(?=^##[ \t]+|(?![\s\S]))/gmi;
++				if ([...body.matchAll(pattern)].length !== 1) throw new Error("Expected one Description section");
++				const newline = originalContent.includes("\r\n") ? "\r\n" : "\n";
++				body = body.replace(pattern, (_section, heading: string) => `${heading}${newline}${description.trim()}${newline}${newline}`);
+@@ -1973 +1978,12 @@
+-			await Bun.write(targetPath, updatedContent);
++			const updatedContent = `${split[1]}${frontmatter}${split[3]}${body}`;
++			const temporaryPath = `${targetPath}.${randomUUID()}.tmp`;
++			try {
++				await writeFile(temporaryPath, updatedContent, { flag: "wx" });
++				if (sourcePath !== targetPath) {
++					await link(temporaryPath, targetPath);
++					try { await unlink(sourcePath); } catch (error) { await unlink(targetPath); throw error; }
++					movedFile = true;
++				} else await rename(temporaryPath, targetPath);
++			} finally {
++				await unlink(temporaryPath).catch(() => {});
++			}
+@@ -1985,11 +2001 @@
+-				if (movedFile && sourcePath && targetPath && sourcePath !== targetPath) {
+-					await rename(targetPath, sourcePath);
+-					if (originalContent) {
+-						await Bun.write(sourcePath, originalContent);
+-					}
+-				} else if (originalContent) {
+-					const restorePath = sourcePath ?? targetPath;
+-					if (restorePath) {
+-						await Bun.write(restorePath, originalContent);
+-					}
+-				}
++				if (movedFile && sourcePath && targetPath && sourcePath !== targetPath) { await link(targetPath, sourcePath); await unlink(targetPath); }
+@@ -1997 +2003 @@
+-				// Ignore rollback failures and surface operation failure to caller.
++				// The caller receives failure if rollback could not restore the original path.
+--- a/src/server/index.ts
++++ b/src/server/index.ts
+@@ -3 +3,2 @@
+-import { dirname, isAbsolute, join } from "node:path";
++import { readFile, realpath, stat } from "node:fs/promises";
++import { dirname, isAbsolute, join, relative, sep } from "node:path";
+@@ -318,0 +320,7 @@
++				if (event.type === "sources") {
++					for (const ws of this.sockets) {
++						try { ws.send("sources-updated"); } catch {}
++					}
++					return;
++				}
++
+@@ -415,0 +424 @@
++					"/openspec-source": spaIndexHtml,
+@@ -424,0 +434,3 @@
++					"/api/openspec/source": {
++						GET: async (req: Request) => await this.handleOpenSpecSource(req),
++					},
+@@ -1089,0 +1102,6 @@
++		if ("parentTaskId" in updates) {
++			if (updates.parentTaskId !== null && (typeof updates.parentTaskId !== "string" || !updates.parentTaskId.trim())) {
++				return Response.json({ error: "parentTaskId must be a task ID or null" }, { status: 400 });
++			}
++			updateInput.parentTaskId = updates.parentTaskId;
++		}
+@@ -1285,0 +1304,24 @@
++	private async handleOpenSpecSource(req: Request): Promise<Response> {
++		const path = new URL(req.url).searchParams.get("path") ?? "";
++		const parts = path.split("/");
++		const validParts = parts.every((part) => part !== "" && part !== "." && part !== ".." && !part.includes("\\"));
++		const current = /^openspec\/specs\/(?:[^/]+\/)+spec\.md$/.test(path);
++		const change = /^openspec\/changes\/(?:archive\/)?[^/]+\/(?:(?:proposal|design|tasks)\.md|specs\/(?:[^/]+\/)+spec\.md)$/.test(path);
++		if (!validParts || (!current && !change)) return Response.json({ error: "Invalid source path" }, { status: 400 });
++		try {
++			const projectRoot = await realpath(this.core.filesystem.rootDir);
++			const root = await realpath(join(projectRoot, "openspec"));
++			if (root !== join(projectRoot, "openspec")) return Response.json({ error: "Invalid source root" }, { status: 400 });
++			const target = await realpath(join(this.core.filesystem.rootDir, path));
++			const inside = relative(root, target);
++			if (!inside || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside) || target !== join(projectRoot, path) || !(await stat(target)).isFile()) {
++				return Response.json({ error: "Invalid source path" }, { status: 400 });
++			}
++			const content = await readFile(target, "utf8");
++			const state = current ? "current-specification" : path.startsWith("openspec/changes/archive/") ? "archived-change" : "active-change";
++			return Response.json({ path, content, state });
++		} catch (error) {
++			return Response.json({ error: "OpenSpec source unavailable" }, { status: (error as NodeJS.ErrnoException).code === "ENOENT" ? 404 : 500 });
++		}
++	}
++
+@@ -1612 +1654 @@
+-			return Response.json([]);
++			return Response.json({ error: "Failed to list milestones" }, { status: 500 });
+@@ -1622 +1664 @@
+-			return Response.json([]);
++			return Response.json({ error: "Failed to list archived milestones" }, { status: 500 });
+@@ -1652 +1694 @@
+-			return Response.json({ error: "Milestone not found" }, { status: 404 });
++			return Response.json({ error: "Failed to load milestone" }, { status: 500 });
+@@ -1716 +1758,2 @@
+-			const title = typeof body.title === "string" ? body.title.trim() : "";
++			if ("description" in body && typeof body.description !== "string") return Response.json({ error: "description must be a string" }, { status: 400 });
++			const title = typeof body.title === "string" ? body.title.trim() : undefined;
+@@ -1721 +1764 @@
+-			if (!title) {
++			if ("title" in body && !title) {
+@@ -1725 +1767,0 @@
+-			const sourceMilestone = await this.core.filesystem.loadMilestone(milestoneId);
+@@ -1729,0 +1772 @@
++				description: typeof body.description === "string" ? body.description : undefined,
+@@ -1732,3 +1775 @@
+-			const milestone =
+-				(await this.core.filesystem.loadMilestone(sourceMilestone?.id ?? milestoneId)) ??
+-				(await this.core.filesystem.loadMilestone(title));
++			const milestone = await this.core.filesystem.loadMilestone(milestoneId);
+--- a/src/core/backlog.ts
++++ b/src/core/backlog.ts
+@@ -1991,0 +1992,23 @@
++		if (input.parentTaskId !== undefined) {
++			let parentId: string | undefined;
++			if (input.parentTaskId !== null) {
++				parentId = await this.resolveParentTaskIdForCreate(input.parentTaskId);
++				const seen: string[] = [];
++				let ancestor: string | undefined = parentId;
++				while (ancestor) {
++					if (taskIdsEqual(ancestor, task.id) || seen.some((id) => taskIdsEqual(id, ancestor!))) {
++						throw new Error("Parent assignment would create a cycle.");
++					}
++					seen.push(ancestor);
++					const record = await this.loadTaskById(ancestor, { includeCrossBranch: false });
++					if (!record) throw new Error(`Parent task ${ancestor} not found.`);
++					ancestor = record.parentTaskId;
++				}
++			}
++			if (task.parentTaskId !== parentId) {
++				if (parentId) task.parentTaskId = parentId;
++				else delete task.parentTaskId;
++				mutated = true;
++			}
++		}
++
+@@ -2579,0 +2603 @@
++			const edit = async () => {
+@@ -2594,0 +2619,2 @@
++			};
++			return input.parentTaskId !== undefined ? await this.fs.withCreateLock(edit, { required: true }) : await edit();
+@@ -3425,0 +3452 @@
++		description?: string,
+@@ -3434 +3461 @@
+-		const result = await this.fs.renameMilestone(identifier, title, dueDate);
++		const result = await this.fs.renameMilestone(identifier, title, dueDate, description);
+--- a/src/core/content-store.ts
++++ b/src/core/content-store.ts
+@@ -44 +44 @@
+-type ContentStoreEventType = "ready" | "tasks" | "documents" | "decisions" | "milestones" | "drafts" | "archivedTasks";
++type ContentStoreEventType = "ready" | "tasks" | "documents" | "decisions" | "milestones" | "drafts" | "archivedTasks" | "sources";
+@@ -52 +52 @@
+-	| { type: "milestones" | "drafts" | "archivedTasks"; snapshot: ContentSnapshot; version: number }
++	| { type: "milestones" | "drafts" | "archivedTasks" | "sources"; snapshot: ContentSnapshot; version: number }
+@@ -553 +553 @@
+-		if (type === "milestones" || type === "drafts" || type === "archivedTasks") {
++		if (type === "milestones" || type === "drafts" || type === "archivedTasks" || type === "sources") {
+@@ -795,0 +796,7 @@
++			const openspecDir = join(this.filesystem.rootDir, "openspec");
++			try {
++				await stat(openspecDir);
++				created.push(await this.createDirectoryWatcher(openspecDir, epoch, () => this.notify("sources")));
++			} catch (error) {
++				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
++			}
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -141,0 +142 @@
++	parentTaskId?: string | null;
+--- a/src/mcp/tools/milestones/handlers.ts
++++ b/src/mcp/tools/milestones/handlers.ts
+@@ -1 +1,2 @@
+-import { rename as moveFile } from "node:fs/promises";
++import { readFile, rename, rename as moveFile, unlink, writeFile } from "node:fs/promises";
++import { randomUUID } from "node:crypto";
+@@ -24 +25 @@
+-	to: string;
++	to?: string;
+@@ -26,0 +28 @@
++	description?: string;
+@@ -396,0 +399 @@
++		return await this.core.filesystem.withCreateLock(async () => {
+@@ -398,2 +401 @@
+-		const toName = normalizeMilestoneName(args.to);
+-		if (!fromName || !toName) {
++		if (!fromName || (args.to !== undefined && !normalizeMilestoneName(args.to))) {
+@@ -408,0 +411 @@
++		const toName = args.to === undefined ? sourceMilestone.title : normalizeMilestoneName(args.to);
+@@ -422 +425 @@
+-		if (!titleChanged && !dueDateChanged) {
++		if (!titleChanged && !dueDateChanged && args.description === undefined) {
+@@ -460 +463,13 @@
+-		const renameResult = await this.core.renameMilestone(sourceMilestone.id, toName, false, args.dueDate);
++		const originalPath = await this.core.filesystem.getMilestoneFilePath(sourceMilestone.id);
++		if (!originalPath) throw new BacklogToolError("Milestone source not found", "NOT_FOUND");
++		const originalContent = await readFile(originalPath);
++		const restoreOriginal = async () => {
++			const temporaryPath = `${originalPath}.${randomUUID()}.tmp`;
++			try {
++				await writeFile(temporaryPath, originalContent, { flag: "wx" });
++				await rename(temporaryPath, originalPath);
++			} finally {
++				await unlink(temporaryPath).catch(() => {});
++			}
++		};
++		const renameResult = await this.core.renameMilestone(sourceMilestone.id, toName, false, args.dueDate, args.description);
+@@ -486,0 +502 @@
++				if (rollbackRenameResult.success) await restoreOriginal();
+@@ -515,0 +532 @@
++			if (rollbackRenameResult.success) await restoreOriginal();
+@@ -561,0 +579 @@
++		}, { required: true });
+--- /dev/null
++++ b/src/test/shared-workspace-api.test.ts
+@@ -0,0 +1,270 @@
++import { afterEach, beforeEach, expect, it } from "bun:test";
++import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
++import { join } from "node:path";
++import { FileSystem } from "../file-system/operations.ts";
++import { BacklogServer } from "../server/index.ts";
++import { createUniqueTestDir, safeCleanup } from "./test-utils.ts";
++
++let dir: string;
++let server: BacklogServer;
++let api: any;
++beforeEach(async () => {
++  dir = createUniqueTestDir("shared-workspace-api");
++  await mkdir(dir, { recursive: true });
++  const fs = new FileSystem(dir);
++  await fs.ensureBacklogStructure();
++  await fs.saveConfig({ projectName: "test", statuses: ["To Do", "Done"], labels: [], milestones: [], dateFormat: "YYYY-MM-DD", remoteOperations: false, checkActiveBranches: false, autoCommit: false });
++  server = new BacklogServer(dir);
++  api = server as any;
++});
++afterEach(async () => { await server.stop(); await safeCleanup(dir); });
++const req = (path: string, body?: unknown) => new Request(`http://localhost${path}`, body === undefined ? undefined : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
++
++it("rejects source traversal and symlinks outside OpenSpec", async () => {
++  await mkdir(join(dir, "openspec/specs/a"), { recursive: true });
++  await writeFile(join(dir, "openspec/specs/a/spec.md"), "source");
++  const ok = await api.handleOpenSpecSource(req("/api/openspec/source?path=openspec%2Fspecs%2Fa%2Fspec.md"));
++  expect(await ok.json()).toEqual({ path: "openspec/specs/a/spec.md", content: "source", state: "current-specification" });
++  const traversal = await api.handleOpenSpecSource(req("/api/openspec/source?path=openspec%2Fspecs%2F..%2F..%2Fsecret%2Fspec.md"));
++  expect(traversal.status).toBe(400);
++  await writeFile(join(dir, "secret.md"), "secret");
++  await symlink(join(dir, "secret.md"), join(dir, "openspec/specs/a/out.md"));
++  await rm(join(dir, "openspec/specs/a/spec.md"));
++  await symlink(join(dir, "secret.md"), join(dir, "openspec/specs/a/spec.md"));
++  expect((await api.handleOpenSpecSource(req("/api/openspec/source?path=openspec%2Fspecs%2Fa%2Fspec.md"))).status).toBe(400);
++});
++
++it("distinguishes missing milestone directory from a filesystem failure", async () => {
++  const path = join(dir, "backlog/milestones");
++  await rm(path, { recursive: true });
++  const empty = await api.handleListMilestones();
++  expect(empty.status).toBe(200);
++  expect(await empty.json()).toEqual([]);
++  await writeFile(path, "not a directory");
++  expect((await api.handleListMilestones()).status).toBe(500);
++});
++
++it("updates parent while preserving other fields and rejects missing parents and cycles", async () => {
++  const create = async (title: string) => {
++    const response = await api.handleCreateTask(new Request("http://localhost/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, description: "kept", status: "To Do" }) }));
++    expect(response.status).toBe(201);
++    return await response.json();
++  };
++  const a = await create("A");
++  const b = await create("B");
++  const updated = await api.handleUpdateTask(req("/api/tasks", { parentTaskId: a.id }), b.id);
++  expect(updated.status).toBe(200);
++  const saved = await updated.json();
++  expect(saved.parentTaskId).toBe(a.id);
++  expect(saved.description).toBe("kept");
++  expect((await api.handleUpdateTask(req("/api/tasks", { parentTaskId: b.id }), a.id)).status).toBe(400);
++  expect((await api.handleUpdateTask(req("/api/tasks", { parentTaskId: "task-99999" }), a.id)).status).toBe(400);
++  const removed = await api.handleUpdateTask(req("/api/tasks", { parentTaskId: null }), b.id);
++  expect((await removed.json()).parentTaskId).toBeUndefined();
++});
++
++it("updates milestone fields without losing unknown metadata or other sections", async () => {
++  const fs = new FileSystem(dir);
++  const milestone = await fs.createMilestone("Old", "old", "2026-11-15");
++  const path = (await fs.getMilestoneFilePath(milestone.id))!;
++  const { readFile } = await import("node:fs/promises");
++  let before = await readFile(path, "utf8");
++  before = before.replace("---\n\n", "custom: retained\n---\n\n") + "\n## Other\n\nUntouched text\n";
++  await writeFile(path, before);
++  const res = await api.handleUpdateMilestone(req("/api/milestones", { title: "New", dueDate: "2026-11-16", description: "new text" }), milestone.id);
++  expect(res.status).toBe(200);
++  const afterPath = (await fs.getMilestoneFilePath(milestone.id))!;
++  const after = await readFile(afterPath, "utf8");
++  expect(after).toContain("custom: retained\n");
++  expect(after).toContain("## Other\n\nUntouched text\n");
++  expect(after).toContain("new text");
++  expect((await res.json()).milestone.dueDate).toBe("2026-11-16");
++  const onlyDescription = await api.handleUpdateMilestone(req("/api/milestones", { description: "another" }), milestone.id);
++  expect(onlyDescription.status).toBe(200);
++  expect((await onlyDescription.json()).milestone.description).toBe("another");
++  const current = await readFile(afterPath, "utf8");
++  await writeFile(afterPath, current.replace("## Description", "## Missing"));
++  const original = await readFile(afterPath, "utf8");
++  expect((await api.handleUpdateMilestone(req("/api/milestones", { description: "reject" }), milestone.id)).status).toBe(500);
++  expect(await readFile(afterPath, "utf8")).toBe(original);
++});
++
++it("restores the original milestone if task updates fail during rename", async () => {
++  const fs = new FileSystem(dir);
++  const milestone = await fs.createMilestone("Before", "original", "2026-11-15");
++  const path = (await fs.getMilestoneFilePath(milestone.id))!;
++  const { readFile } = await import("node:fs/promises");
++  const original = (await readFile(path, "utf8")).replace("---\n\n", "custom: keep\n---\n\n");
++  await writeFile(path, original);
++  const created = await api.handleCreateTask(new Request("http://localhost/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Child", status: "To Do", milestone: "Before" }) }));
++  expect(created.status).toBe(201);
++  const core = (server as any).core;
++  const originalEdit = core.editTask.bind(core);
++  core.editTask = async () => { throw new Error("injected task failure"); };
++  const response = await api.handleUpdateMilestone(req("/api/milestones", { title: "After", description: "changed" }), milestone.id);
++  core.editTask = originalEdit;
++  expect(response.status).toBe(500);
++  expect(await readFile(path, "utf8")).toBe(original);
++});
++
++it("serializes simultaneous edits of different milestone fields", async () => {
++  const fs = new FileSystem(dir);
++  const item = await fs.createMilestone("Initial", "initial", "2026-11-15");
++  const [title, description] = await Promise.all([
++    api.handleUpdateMilestone(req("/api/milestones", { title: "Renamed" }), item.id),
++    api.handleUpdateMilestone(req("/api/milestones", { description: "updated description" }), item.id),
++  ]);
++  expect(title.status).toBe(200);
++  expect(description.status).toBe(200);
++  const saved = await fs.loadMilestone(item.id);
++  expect(saved?.title).toBe("Renamed");
++  expect(saved?.description).toBe("updated description");
++});
++
++it("does not roll back a later successful edit when the first edit fails", async () => {
++  const fs = new FileSystem(dir);
++  const item = await fs.createMilestone("Initial", "original");
++  await api.handleCreateTask(new Request("http://localhost/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Child", status: "To Do", milestone: "Initial" }) }));
++  const core = (server as any).core;
++  const originalEdit = core.editTask.bind(core);
++  let notify!: () => void;
++  let release!: () => void;
++  const started = new Promise<void>((resolve) => { notify = resolve; });
++  const gate = new Promise<void>((resolve) => { release = resolve; });
++  let once = true;
++  core.editTask = async (...args: any[]) => { if (once) { once = false; notify(); await gate; throw new Error("injected failure"); } return originalEdit(...args); };
++  const failed = api.handleUpdateMilestone(req("/api/milestones", { title: "Attempted", description: "uncommitted" }), item.id);
++  await started;
++  const later = api.handleUpdateMilestone(req("/api/milestones", { description: "successful" }), item.id);
++  release();
++  expect((await failed).status).toBe(500);
++  expect((await later).status).toBe(200);
++  core.editTask = originalEdit;
++  const saved = await fs.loadMilestone(item.id);
++  expect(saved?.title).toBe("Initial");
++  expect(saved?.description).toBe("successful");
++});
++
++it("never overwrites an occupied rename target", async () => {
++  const fs = new FileSystem(dir);
++  const item = await fs.createMilestone("Initial", "original");
++  const original = (await fs.getMilestoneFilePath(item.id))!;
++  const occupied = join(dir, `backlog/milestones/${item.id} - Occupied.md`);
++  await writeFile(occupied, "occupied by another writer");
++  const response = await api.handleUpdateMilestone(req("/api/milestones", { title: "Occupied" }), item.id);
++  expect(response.status).toBe(500);
++  const { readFile } = await import("node:fs/promises");
++  expect(await readFile(occupied, "utf8")).toBe("occupied by another writer");
++  expect((await fs.loadMilestone(item.id))?.title).toBe("Initial");
++  expect(await readFile(original, "utf8")).toContain("original");
++});
++
++it("updates block scalar title and quoted due date while preserving unrelated text", async () => {
++  const fs = new FileSystem(dir);
++  const item = await fs.createMilestone("Initial", "unchanged");
++  const path = (await fs.getMilestoneFilePath(item.id))!;
++  const original = `---\nid: ${item.id}\ntitle: |-\n  Initial\ndue_date: "2026-11-15"\ncustom: keep\n---\n\n## Description\n\nunchanged\n\n## Other\n\nkeep body\n`;
++  await writeFile(path, original);
++  const response = await api.handleUpdateMilestone(req("/api/milestones", { title: "Renamed", dueDate: "2026-11-16" }), item.id);
++  expect(response.status).toBe(200);
++  const saved = await fs.loadMilestone(item.id);
++  expect(saved?.title).toBe("Renamed");
++  expect(saved?.dueDate).toBe("2026-11-16");
++  const { readFile } = await import("node:fs/promises");
++  const content = await readFile((await fs.getMilestoneFilePath(item.id))!, "utf8");
++  expect(content).toContain("custom: keep\n");
++  expect(content).toContain("## Description\n\nunchanged\n\n## Other\n\nkeep body\n");
++});
++
++it("does not clobber a competing creator of the rename target", async () => {
++  const fs = new FileSystem(dir);
++  const item = await fs.createMilestone("Initial", "original");
++  const path = join(dir, `backlog/milestones/${item.id} - Rival.md`);
++  const [response, creator] = await Promise.all([
++    api.handleUpdateMilestone(req("/api/milestones", { title: "Rival" }), item.id),
++    writeFile(path, "competing content", { flag: "wx" }).then(() => "created", () => "occupied"),
++  ]);
++  const { readFile } = await import("node:fs/promises");
++  const target = await readFile(path, "utf8");
++  if (creator === "created") {
++    expect(response.status).not.toBe(200);
++    expect(target).toBe("competing content");
++    expect((await fs.loadMilestone(item.id))?.title).toBe("Initial");
++  } else {
++    expect(response.status).toBe(200);
++    expect(target).toContain("title: \"Rival\"");
++  }
++});
++
++it("serves the source page directly and broadcasts source edits without task events", async () => {
++  const source = join(dir, "openspec/specs/example/spec.md");
++  await mkdir(join(dir, "openspec/specs/example"), { recursive: true });
++  await writeFile(source, "before\n");
++  await server.start(0, false);
++  const base = `http://127.0.0.1:${server.getPort()}`;
++  const page = await fetch(`${base}/openspec-source?path=openspec%2Fspecs%2Fexample%2Fspec.md`);
++  expect(page.status).toBe(200);
++  expect(page.headers.get("content-type")).toContain("text/html");
++  const messages: string[] = [];
++  const socket = new WebSocket(base.replace("http:", "ws:"));
++  try {
++    await new Promise<void>((resolve, reject) => { socket.onopen = () => resolve(); socket.onerror = () => reject(new Error("websocket failed")); });
++    socket.onmessage = (event) => messages.push(String(event.data));
++    for (let i = 0; i < 80 && !messages.some((message) => message.includes('"loaded"')); i++) await Bun.sleep(50);
++    expect(messages.some((message) => message.includes('"loaded"'))).toBe(true);
++    messages.length = 0;
++    await writeFile(source, "after\n");
++    for (let i = 0; i < 80 && !messages.includes("sources-updated"); i++) await Bun.sleep(50);
++    expect(messages).toContain("sources-updated");
++    expect(messages).not.toContain("tasks-updated");
++    const result = await fetch(`${base}/api/openspec/source?path=${encodeURIComponent("openspec/specs/example/spec.md")}`);
++    expect((await result.json() as { content: string }).content).toBe("after\n");
++  } finally { socket.close(); }
++});
++
++it("serializes opposite parent changes when optional ID locking is disabled", async () => {
++  const fs = new FileSystem(dir);
++  await fs.saveConfig({ ...(await fs.loadConfig())!, filesystemOnly: true });
++  const create = async (title: string) => {
++    const response = await api.handleCreateTask(new Request("http://localhost/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, status: "To Do" }) }));
++    expect(response.status).toBe(201);
++    return await response.json();
++  };
++  const a = await create("A");
++  const b = await create("B");
++  const core = (server as any).core;
++  const load = core.loadTaskById.bind(core);
++  let reads = 0;
++  let notify!: () => void;
++  let release!: () => void;
++  const started = new Promise<void>((resolve) => { notify = resolve; });
++  const gate = new Promise<void>((resolve) => { release = resolve; });
++  core.loadTaskById = async (...args: any[]) => {
++    const task = await load(...args);
++    reads++;
++    if (reads === 1) { notify(); await gate; }
++    return task;
++  };
++  const prior = process.env.USE_GLOBAL_TASK_ID_LOCK;
++  process.env.USE_GLOBAL_TASK_ID_LOCK = "false";
++  try {
++    const first = api.handleUpdateTask(req("/api/tasks", { parentTaskId: b.id }), a.id);
++    await started;
++    const second = api.handleUpdateTask(req("/api/tasks", { parentTaskId: a.id }), b.id);
++    await Bun.sleep(150);
++    const readsWhileHeld = reads;
++    release();
++    const responses = await Promise.all([first, second]);
++    expect(readsWhileHeld).toBe(1);
++    expect(responses.map((response: Response) => response.status)).toEqual([200, 400]);
++    const savedA = await load(a.id, { includeCrossBranch: false });
++    const savedB = await load(b.id, { includeCrossBranch: false });
++    expect(savedA.parentTaskId).toBe(b.id);
++    expect(savedB.parentTaskId).toBeUndefined();
++  } finally {
++    release();
++    core.loadTaskById = load;
++    if (prior === undefined) delete process.env.USE_GLOBAL_TASK_ID_LOCK;
++    else process.env.USE_GLOBAL_TASK_ID_LOCK = prior;
++  }
++});

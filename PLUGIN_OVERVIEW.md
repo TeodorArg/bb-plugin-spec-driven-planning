@@ -1,0 +1,13 @@
+Open a task in BB to see its assignees, acceptance criteria and progress. Use the Kanban board to see work by status, or switch to the table to compare priorities and labels. A milestone brings its tasks and referenced OpenSpec files together.
+
+## Connect your projects
+
+Give a BB project its own board or connect several checkouts to a shared board. The plugin reads the planning files in the board folder. On a new board, setup installs the patched Backlog.md CLI and the OpenSpec CLI and enables the built-in task editor. You can also browse an existing board. Editing options depend on its configuration.
+
+## Follow a specification
+
+In the OpenSpec view, open a proposal, design or task list alongside the related requirements. Switch between active changes, archived changes and current specifications. The interface is available in English and Russian.
+
+## Installation
+
+Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-family-planning/blob/v0.1.0/README.md#1-install-the-plugin)

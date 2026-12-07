@@ -1,0 +1,12 @@
+.fmf .source-picker { margin: 0 0 14px; }
+.fmf .source-switch, .fmf .source-actions { display:flex; align-items:end; flex-wrap:wrap; gap:8px; }
+.fmf .source-switch > label { flex: 1 1 260px; }
+.fmf .source-switch select { width:100%; text-overflow:ellipsis; }
+.fmf .source-settings { margin-top:10px; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+.fmf .source-settings h2 { margin:0; }
+.fmf .source-setting-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; padding:8px 0; border-top:1px solid var(--line); }
+.fmf .source-setting-row > label:first-child { flex: 1 1 240px; flex-direction:row; align-items:center; gap:8px; }
+.fmf .source-setting-row label > span { min-width:0; }
+.fmf .source-setting-row strong, .fmf .source-setting-row code { display:block; }
+.fmf .source-settings code { font-size:12px; overflow-wrap:anywhere; }
+.fmf .source-actions { margin-top:10px; }

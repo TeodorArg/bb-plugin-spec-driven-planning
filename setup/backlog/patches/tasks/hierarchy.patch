@@ -1,0 +1,196 @@
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -198,7 +198,7 @@
+  */
+ type TaskModalState =
+   | { kind: 'closed' }
+-  | { kind: 'create'; isDraft: boolean }
++  | { kind: 'create'; isDraft: boolean; parentTaskId?: string }
+   | {
+       kind: 'detail';
+       session: number;
+@@ -523,6 +523,10 @@
+   const handleNewTask = () => {
+     setModal({ kind: 'create', isDraft: false });
+   };
++
++  const handleNewSubtask = useCallback((parentTask: Task) => {
++    setModal({ kind: 'create', isDraft: false, parentTaskId: parentTask.id });
++  }, []);
+ 
+   const handleNewDraft = () => {
+     // Create a draft task (same as new task but with status 'Draft')
+@@ -1104,6 +1108,8 @@
+         availableStatuses={isDraftMode ? ['Draft', ...statuses] : statuses}
+         availableTasks={tasks}
+         onNavigateToTask={handleEditTask}
++        initialParentTaskId={modal.kind === 'create' ? modal.parentTaskId : undefined}
++        onCreateSubtask={handleNewSubtask}
+         availableMilestones={milestones}
+         availablePriorities={config?.priorities}
+         availableTypes={availableTypes}
+--- a/src/web/components/TaskDetailsModal.tsx
++++ b/src/web/components/TaskDetailsModal.tsx
+@@ -32,6 +32,8 @@
+   availableStatuses?: string[]; // Available statuses for new tasks
+   availableTasks?: Task[]; // Shared task corpus for dependency selection
+   onNavigateToTask?: (task: Task) => void; // Opens another task, preserving close/back context
++  initialParentTaskId?: string;
++  onCreateSubtask?: (parentTask: Task) => void;
+   isDraftMode?: boolean; // Whether creating a draft
+   availableMilestones?: string[];
+   availablePriorities?: string[];
+@@ -78,6 +80,7 @@
+   taskType: string;
+   project: string;
+   dependencies: string[];
++  parentTaskId: string;
+   references: string[];
+   modifiedFiles: string[];
+   milestone: string;
+@@ -112,6 +115,7 @@
+   availableStatuses,
+   defaultDefinitionOfDone,
+   createModeAssignee,
++  initialParentTaskId,
+ }: {
+   task?: Task | TaskDetail;
+   isCreateMode: boolean;
+@@ -119,6 +123,7 @@
+   availableStatuses?: string[];
+   defaultDefinitionOfDone: AcceptanceCriterion[];
+   createModeAssignee: string[];
++  initialParentTaskId?: string;
+ }): TaskDetailsFormState => ({
+   title: task?.title || "",
+   description: task?.description || "",
+@@ -135,6 +140,7 @@
+   taskType: task?.type || "",
+   project: task?.project || "",
+   dependencies: task?.dependencies || [],
++  parentTaskId: task?.parentTaskId || initialParentTaskId || "",
+   references: task?.references || [],
+   modifiedFiles: task?.modifiedFiles || [],
+   milestone: task?.milestone || "",
+@@ -188,6 +194,8 @@
+   availableStatuses = EMPTY_STATUSES,
+   availableTasks = EMPTY_TASKS,
+   onNavigateToTask,
++  initialParentTaskId,
++  onCreateSubtask,
+   availableMilestones: _availableMilestones,
+   availablePriorities,
+   availableTypes,
+@@ -394,6 +402,7 @@
+   const typeUpdateInFlightRef = useRef(false);
+   const typeUpdateRequestRef = useRef(0);
+   const [dependencies, setDependencies] = useState<string[]>(task?.dependencies || []);
++  const [parentTaskId, setParentTaskId] = useState<string>(task?.parentTaskId || initialParentTaskId || "");
+   const [references, setReferences] = useState<string[]>(task?.references || []);
+   const [modifiedFiles, setModifiedFiles] = useState<string[]>(task?.modifiedFiles || []);
+   const [milestone, setMilestone] = useState<string>(task?.milestone || "");
+@@ -534,6 +543,7 @@
+       availableStatuses,
+       defaultDefinitionOfDone,
+       createModeAssignee,
++      initialParentTaskId,
+     });
+     const previousFormState = formBaselineRef.current;
+     const sameOpenModalRefresh =
+@@ -580,6 +590,7 @@
+       setDependencies((current) =>
+         preserveDirtyRefreshValue(current, previousFormState.dependencies, nextFormState.dependencies, areJsonEqual),
+       );
++      setParentTaskId((current) => preserveDirtyRefreshValue(current, previousFormState.parentTaskId, nextFormState.parentTaskId));
+       setReferences((current) =>
+         preserveDirtyRefreshValue(current, previousFormState.references, nextFormState.references, areJsonEqual),
+       );
+@@ -623,6 +634,7 @@
+     setTaskType(nextFormState.taskType);
+     setProject(nextFormState.project);
+     setDependencies(nextFormState.dependencies);
++    setParentTaskId(nextFormState.parentTaskId);
+     setReferences(nextFormState.references);
+     setModifiedFiles(nextFormState.modifiedFiles);
+     setMilestone(nextFormState.milestone);
+@@ -633,7 +645,7 @@
+     previousIsOpen.current = isOpen;
+     formBaselineRef.current = nextFormState;
+     setError(null);
+-  }, [task, isOpen, isCreateMode, isDraftMode, availableStatuses, defaultDefinitionOfDone, createModeAssignee]);
++  }, [task, isOpen, isCreateMode, isDraftMode, availableStatuses, defaultDefinitionOfDone, createModeAssignee, initialParentTaskId]);
+ 
+   const refreshAfterCommentChange = useCallback(() => {
+     if (!commentsChanged) return;
+@@ -825,6 +837,7 @@
+         labels,
+         priority: priority === "" ? undefined : priority,
+         dependencies,
++        ...(isCreateMode && parentTaskId ? { parentTaskId } : {}),
+         milestone: milestone.trim().length > 0 ? milestone.trim() : undefined,
+         dueDate: dueDate.trim().length > 0 ? dueDate.trim() : isCreateMode ? undefined : null,
+       };
+@@ -1137,6 +1150,17 @@
+ 		            </button>
+ 		          )}
+ 		          {mode === "preview" && !isCreateMode && !isReadOnly ? (
++		            <>
++                    {task && onCreateSubtask && (
++                      <button
++                        type="button"
++                        onClick={() => onCreateSubtask(task)}
++                        disabled={demoting}
++                        className="inline-flex items-center px-3 py-2 sm:px-4 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900 transition-colors duration-200"
++                      >
++                        Add subtask
++                      </button>
++                    )}
+ 		            <button
+ 		              onClick={() => setMode("edit")}
+ 		              disabled={demoting}
+@@ -1149,6 +1173,7 @@
+               </svg>
+               Edit
+             </button>
++            </>
+           ) : (mode === "edit" || mode === "create") ? (
+             <div className="flex items-center gap-2">
+ 	              <button
+@@ -1853,6 +1878,25 @@
+             </div>
+           )}
+ 
++          {isCreateMode && (
++            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3">
++              <SectionHeader title="Parent task" />
++              <select
++                aria-label="Parent task"
++                className="w-full h-10 px-3 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-stone-500 dark:focus:ring-stone-400 focus:border-transparent"
++                value={parentTaskId}
++                onChange={(event) => setParentTaskId(event.target.value)}
++              >
++                <option value="">No parent task</option>
++                {localAvailableTasks.map((candidate) => (
++                  <option key={candidate.id} value={candidate.id}>
++                    {candidate.id} - {candidate.title}
++                  </option>
++                ))}
++              </select>
++            </div>
++          )}
++
+           {/* Milestone */}
+           <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3">
+             <SectionHeader title="Milestone" />
+@@ -1890,6 +1934,11 @@
+               label=""
+               disabled={isReadOnly}
+             />
++            {status === "Blocked" && dependencies.length === 0 && (
++              <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
++                No linked dependency. Add one here, or record the exact blocker in Implementation Notes.
++              </p>
++            )}
+             {shownReadiness && (
+               <div
+                 className={`mt-2 flex items-start gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium ${

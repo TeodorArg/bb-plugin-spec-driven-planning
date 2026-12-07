@@ -1,0 +1,386 @@
+--- a/src/test/tui-task-lifecycle.test.ts
++++ /dev/null
+@@ -1,96 +0,0 @@
+-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+-import { mkdir } from "node:fs/promises";
+-import { $ } from "bun";
+-import { Core } from "../core/backlog.ts";
+-import type { Task } from "../types/index.ts";
+-import { completeTaskFromTui, formatTaskCompletionBlockedMessage } from "../ui/task-lifecycle.ts";
+-import { createUniqueTestDir, initializeTestProject, safeCleanup } from "./test-utils.ts";
+-
+-let TEST_DIR: string;
+-let core: Core;
+-
+-const createTask = async (task: Pick<Task, "id" | "title" | "status">) => {
+-	await core.createTask(
+-		{
+-			...task,
+-			assignee: [],
+-			createdDate: "2026-07-01",
+-			labels: [],
+-			dependencies: [],
+-			rawContent: "Test task",
+-		},
+-		false,
+-	);
+-};
+-
+-describe("TUI task lifecycle", () => {
+-	beforeEach(async () => {
+-		TEST_DIR = createUniqueTestDir("tui-task-lifecycle");
+-		await mkdir(TEST_DIR, { recursive: true });
+-
+-		await $`git init -b main`.cwd(TEST_DIR).quiet();
+-
+-		core = new Core(TEST_DIR);
+-		await initializeTestProject(core, "TUI Task Lifecycle Test");
+-	});
+-
+-	afterEach(async () => {
+-		await safeCleanup(TEST_DIR);
+-	});
+-
+-	it("does not move non-terminal tasks to completed", async () => {
+-		await createTask({ id: "task-1", title: "Open task", status: "To Do" });
+-		const task = await core.filesystem.loadTask("task-1");
+-		expect(task).not.toBeNull();
+-
+-		const result = await completeTaskFromTui(core, task as Task);
+-
+-		expect(result).toEqual({ success: false, reason: "not-terminal", terminalStatus: "Done" });
+-		expect(formatTaskCompletionBlockedMessage("TASK-1", "Done")).toBe(
+-			'Task TASK-1 is not Done. Set status to "Done" before completing it.',
+-		);
+-		expect((await core.filesystem.loadTask("task-1"))?.status).toBe("To Do");
+-		expect(await core.filesystem.listCompletedTasks()).toHaveLength(0);
+-	});
+-
+-	it("moves terminal tasks to completed", async () => {
+-		await createTask({ id: "task-1", title: "Done task", status: "Done" });
+-		const task = await core.filesystem.loadTask("task-1");
+-		expect(task).not.toBeNull();
+-
+-		const result = await completeTaskFromTui(core, task as Task);
+-
+-		expect(result).toEqual({ success: true });
+-		expect(await core.filesystem.loadTask("task-1")).toBeNull();
+-		const completedTasks = await core.filesystem.listCompletedTasks();
+-		expect(completedTasks).toHaveLength(1);
+-		expect(completedTasks[0]?.status).toBe("Done");
+-	});
+-
+-	it("uses the configured terminal status", async () => {
+-		const config = await core.filesystem.loadConfig();
+-		if (!config) {
+-			throw new Error("Expected test project config to exist");
+-		}
+-		await core.filesystem.saveConfig({
+-			...config,
+-			statuses: ["To Do", "Review", "Closed"],
+-			defaultStatus: "To Do",
+-		});
+-
+-		await createTask({ id: "task-1", title: "Review task", status: "Review" });
+-		const reviewTask = await core.filesystem.loadTask("task-1");
+-		expect(reviewTask).not.toBeNull();
+-		expect(await completeTaskFromTui(core, reviewTask as Task)).toEqual({
+-			success: false,
+-			reason: "not-terminal",
+-			terminalStatus: "Closed",
+-		});
+-
+-		await createTask({ id: "task-2", title: "Closed task", status: "Closed" });
+-		const closedTask = await core.filesystem.loadTask("task-2");
+-		expect(closedTask).not.toBeNull();
+-		expect(await completeTaskFromTui(core, closedTask as Task)).toEqual({ success: true });
+-		expect((await core.filesystem.listCompletedTasks()).map((task) => task.id)).toEqual(["TASK-2"]);
+-	});
+-});
+--- a/src/ui/board.ts
++++ b/src/ui/board.ts
+@@ -32,11 +32,7 @@
+ import { formatFooterContent, getBoardFooterContent } from "./footer-content.ts";
+ import { formatProjectBadge } from "./project.ts";
+ import { getStatusIcon } from "./status-icon.ts";
+-import {
+-	completeTaskFromTui,
+-	formatTaskArchivedMessage,
+-	formatTaskCompletionBlockedMessage,
+-} from "./task-lifecycle.ts";
++import { formatTaskArchivedMessage } from "./task-lifecycle.ts";
+ import { formatTaskTypeBadge } from "./task-type.ts";
+ import {
+ 	createTaskPopup,
+@@ -1555,43 +1551,6 @@
+ 				}
+ 			});
+ 
+-			contentArea.key(["c", "C"], async () => {
+-				if (task.branch) {
+-					showTransientFooter(` {red-fg}Cannot complete task from branch "${task.branch}".{/}`);
+-					return;
+-				}
+-
+-				const confirmed = await runWithModalGuard(() =>
+-					openConfirmPopup({
+-						screen,
+-						title: "Complete Task",
+-						message: `Mark task {bold}${task.id}{/bold} as completed?\n{gray-fg}${task.title}{/}`,
+-					}),
+-				);
+-
+-				if (confirmed) {
+-					try {
+-						const core = await getCore();
+-						const result = await completeTaskFromTui(core, task);
+-
+-						if (result.success) {
+-							currentTasks = currentTasks.filter((t) => t.id !== task.id);
+-							showTransientFooter(` {green-fg}Completed ${task.id}{/}`);
+-							closeOpenPopup();
+-							renderView();
+-						} else if (result.reason === "not-terminal") {
+-							showTransientFooter(` {red-fg}${formatTaskCompletionBlockedMessage(task.id, result.terminalStatus)}{/}`);
+-						} else {
+-							showTransientFooter(` {red-fg}Failed to complete ${task.id}{/}`);
+-						}
+-					} catch (error) {
+-						showTransientFooter(
+-							` {red-fg}Error completing task: ${error instanceof Error ? error.message : "Unknown error"}{/}`,
+-						);
+-					}
+-				}
+-			});
+-
+ 			contentArea.key(["a", "A"], async () => {
+ 				if (task.branch) {
+ 					showTransientFooter(` {red-fg}Cannot archive task from branch "${task.branch}".{/}`);
+@@ -2056,49 +2015,6 @@
+ 			}
+ 		});
+ 
+-		screen.key(["c", "C"], async () => {
+-			if (popupOpen || filterPopupOpen || modalOpen || currentFocus === "filters" || moveOp) return;
+-			const column = columns[currentCol];
+-			if (!column) return;
+-			const idx = column.list.selected ?? 0;
+-			const task = column.tasks[idx];
+-			if (!task) return;
+-
+-			if (task.branch) {
+-				showTransientFooter(` {red-fg}Cannot complete task from branch "${task.branch}".{/}`);
+-				return;
+-			}
+-
+-			const confirmed = await runWithModalGuard(() =>
+-				openConfirmPopup({
+-					screen,
+-					title: "Complete Task",
+-					message: `Mark task {bold}${task.id}{/bold} as completed?\n{gray-fg}${task.title}{/}`,
+-				}),
+-			);
+-
+-			if (confirmed) {
+-				try {
+-					const core = await getCore();
+-					const result = await completeTaskFromTui(core, task);
+-
+-					if (result.success) {
+-						currentTasks = currentTasks.filter((t) => t.id !== task.id);
+-						showTransientFooter(` {green-fg}Completed ${task.id}{/}`);
+-						renderView();
+-					} else if (result.reason === "not-terminal") {
+-						showTransientFooter(` {red-fg}${formatTaskCompletionBlockedMessage(task.id, result.terminalStatus)}{/}`);
+-					} else {
+-						showTransientFooter(` {red-fg}Failed to complete ${task.id}{/}`);
+-					}
+-				} catch (error) {
+-					showTransientFooter(
+-						` {red-fg}Error completing task: ${error instanceof Error ? error.message : "Unknown error"}{/}`,
+-					);
+-				}
+-			}
+-		});
+-
+ 		screen.key(["a", "A"], async () => {
+ 			if (popupOpen || filterPopupOpen || modalOpen || currentFocus === "filters" || moveOp) return;
+ 			const column = columns[currentCol];
+--- a/src/ui/components/help-popup.ts
++++ b/src/ui/components/help-popup.ts
+@@ -24,7 +24,6 @@
+ 	{ key: "Enter", desc: "View task details" },
+ 	{ key: "E", desc: "Edit task" },
+ 	{ key: "M", desc: "Move tasks (Shift+M selects more in move mode)" },
+-	{ key: "C", desc: "Complete task" },
+ 	{ key: "A", desc: "Archive task" },
+ 	{ key: "Y", desc: "Yank (Copy) task ID" },
+ 	{ key: "H", desc: "Hide/show empty columns" },
+@@ -45,7 +44,6 @@
+ 	{ key: "←→", desc: "Switch between list and details" },
+ 	{ key: "Enter", desc: "Focus task details" },
+ 	{ key: "E", desc: "Edit task" },
+-	{ key: "C", desc: "Complete task" },
+ 	{ key: "A", desc: "Archive task" },
+ 	{ key: "Y", desc: "Yank (Copy) task ID" },
+ 	{ key: "?", desc: "Show this help menu" },
+--- a/src/ui/footer-content.ts
++++ b/src/ui/footer-content.ts
+@@ -14,12 +14,12 @@
+ 
+ export function getBoardFooterContent(options: { hasProjects?: boolean } = {}): string {
+ 	const keys = filterKeys(["T"], ["P", "I", "F"], options.hasProjects ?? false);
+-	return ` {cyan-fg}[Tab]{/} View | {cyan-fg}[N]{/} New | {cyan-fg}[/]{/} Search | {cyan-fg}[${keys}]{/} Filter | {cyan-fg}[←→/↑↓]{/} Nav | {cyan-fg}[Enter]{/} Details | {cyan-fg}[E/M/C/A]{/} Edit/Move/Comp/Arch | {cyan-fg}[Y]{/} Yank | {cyan-fg}[?]{/} Help | {cyan-fg}[q]{/} Quit`;
++	return ` {cyan-fg}[Tab]{/} View | {cyan-fg}[N]{/} New | {cyan-fg}[/]{/} Search | {cyan-fg}[${keys}]{/} Filter | {cyan-fg}[←→/↑↓]{/} Nav | {cyan-fg}[Enter]{/} Details | {cyan-fg}[E/M/A]{/} Edit/Move/Arch | {cyan-fg}[Y]{/} Yank | {cyan-fg}[?]{/} Help | {cyan-fg}[q]{/} Quit`;
+ }
+ 
+ export function getTaskListFooterContent(options: { hasProjects?: boolean } = {}): string {
+ 	const keys = filterKeys(["S", "T"], ["P", "I", "L"], options.hasProjects ?? false);
+-	return ` {cyan-fg}[Tab]{/} View | {cyan-fg}[/]{/} Search | {cyan-fg}[${keys}]{/} Filter | {cyan-fg}[↑↓]{/} Nav | {cyan-fg}[E/C/A]{/} Edit/Comp/Arch | {cyan-fg}[Y]{/} Yank | {cyan-fg}[?]{/} Help | {cyan-fg}[q]{/} Quit`;
++	return ` {cyan-fg}[Tab]{/} View | {cyan-fg}[/]{/} Search | {cyan-fg}[${keys}]{/} Filter | {cyan-fg}[↑↓]{/} Nav | {cyan-fg}[E/A]{/} Edit/Arch | {cyan-fg}[Y]{/} Yank | {cyan-fg}[?]{/} Help | {cyan-fg}[q]{/} Quit`;
+ }
+ 
+ function visibleLength(value: string): number {
+--- a/src/ui/task-lifecycle.ts
++++ b/src/ui/task-lifecycle.ts
+@@ -1,36 +1,7 @@
+-import { DEFAULT_STATUSES } from "../constants/index.ts";
+-import type { Core } from "../core/backlog.ts";
+-import type { Task } from "../types/index.ts";
+ import { formatDependencyCleanupMessage } from "../utils/dependency-graph.ts";
+-import { getTerminalStatus, isTerminalStatus } from "../utils/terminal-status.ts";
+ 
+-export type CompleteTaskFromTuiResult =
+-	| { success: true }
+-	| { success: false; reason: "not-terminal"; terminalStatus: string }
+-	| { success: false; reason: "failed" };
+-
+-/**
+- * Transient TUI line for a finished archive: the confirmation, plus the shared cleanup report
+- * when other records lost a reference to the archived ID.
+- */
++/** Archive confirmation with any references removed from other records. */
+ export function formatTaskArchivedMessage(taskId: string, cleanedTaskIds: readonly string[]): string {
+ 	const cleanup = formatDependencyCleanupMessage(taskId, cleanedTaskIds);
+ 	return `Archived ${taskId}${cleanup ? `. ${cleanup}` : ""}`;
+ }
+-
+-export function formatTaskCompletionBlockedMessage(taskId: string, terminalStatus: string): string {
+-	return `Task ${taskId} is not ${terminalStatus}. Set status to "${terminalStatus}" before completing it.`;
+-}
+-
+-export async function completeTaskFromTui(core: Core, task: Task): Promise<CompleteTaskFromTuiResult> {
+-	const config = await core.filesystem.loadConfig();
+-	const statuses = config?.statuses ?? [...DEFAULT_STATUSES];
+-	const terminalStatus = getTerminalStatus(statuses) ?? "Done";
+-
+-	if (!isTerminalStatus(task.status, statuses)) {
+-		return { success: false, reason: "not-terminal", terminalStatus };
+-	}
+-
+-	const success = await core.completeTask(task.id, config?.autoCommit ?? false);
+-	return success ? { success: true } : { success: false, reason: "failed" };
+-}
+--- a/src/ui/task-viewer-with-search.ts
++++ b/src/ui/task-viewer-with-search.ts
+@@ -55,11 +55,7 @@
+ import { createLoadingScreen } from "./loading.ts";
+ import { formatProjectBadge } from "./project.ts";
+ import { formatStatusWithIcon, getStatusColor, getStatusIcon, wrapStatusColor } from "./status-icon.ts";
+-import {
+-	completeTaskFromTui,
+-	formatTaskArchivedMessage,
+-	formatTaskCompletionBlockedMessage,
+-} from "./task-lifecycle.ts";
++import { formatTaskArchivedMessage } from "./task-lifecycle.ts";
+ import { formatTaskTypeBadge } from "./task-type.ts";
+ import { addScrollKeys, createScreen, formatTuiTitle } from "./tui.ts";
+ 
+@@ -1349,53 +1345,27 @@
+ 		}
+ 	};
+ 
+-	const applyTaskLifecycleShortcut = async (task: Task, action: "complete" | "archive") => {
++	const archiveTask = async (task: Task) => {
+ 		if (task.branch) {
+-			const verb = action === "complete" ? "complete" : "archive";
+-			showTransientHelp(` {red-fg}Cannot ${verb} task from branch "${task.branch}".{/}`);
++			showTransientHelp(` {red-fg}Cannot archive task from branch "${task.branch}".{/}`);
+ 			return;
+ 		}
+-
+-		const confirmed = await runWithModalGuard(() =>
+-			openConfirmPopup({
+-				screen,
+-				title: action === "complete" ? "Complete Task" : "Archive Task",
+-				message:
+-					action === "complete"
+-						? `Mark task {bold}${task.id}{/bold} as completed?\n{gray-fg}${task.title}{/}`
+-						: `Archive task {bold}${task.id}{/bold}?\n{gray-fg}${task.title}{/}`,
+-			}),
+-		);
+-
+-		if (!confirmed) {
+-			return;
+-		}
+-
++		const confirmed = await runWithModalGuard(() => openConfirmPopup({
++			screen,
++			title: "Archive Task",
++			message: `Archive task {bold}${task.id}{/bold}?\n{gray-fg}${task.title}{/}`,
++		}));
++		if (!confirmed) return;
+ 		try {
+-			const config = action === "archive" ? await core.fs.loadConfig() : null;
+-			const archived = action === "archive" ? await core.archiveTask(task.id, config?.autoCommit ?? false) : undefined;
+-			const result = archived ? { ...archived, reason: "failed" as const } : await completeTaskFromTui(core, task);
+-
++			const config = await core.fs.loadConfig();
++			const result = await core.archiveTask(task.id, config?.autoCommit ?? false);
+ 			if (result.success) {
+-				// The record just left the active corpus, so drop it from the readiness graph. A
+-				// completed one is re-added as completion evidence; an archived one is simply gone, and
+-				// its dependents honestly report it as an unresolvable dependency from now on.
+-				readinessSnapshot = readinessSnapshot?.filter((candidate) => !taskIdsEqual(candidate.id, task.id)) ?? null;
+-				if (action === "complete") {
+-					readinessCompletedTasks.push(task);
+-				}
++				readinessSnapshot = readinessSnapshot?.filter(candidate => !taskIdsEqual(candidate.id, task.id)) ?? null;
+ 				removeTaskFromCurrentView(task.id);
+-				const message = archived ? formatTaskArchivedMessage(task.id, archived.cleanedTaskIds) : `Completed ${task.id}`;
+-				showTransientHelp(` {green-fg}${message}{/}`);
+-			} else if (action === "complete" && result.reason === "not-terminal") {
+-				showTransientHelp(` {red-fg}${formatTaskCompletionBlockedMessage(task.id, result.terminalStatus)}{/}`);
+-			} else {
+-				const verb = action === "complete" ? "complete" : "archive";
+-				showTransientHelp(` {red-fg}Failed to ${verb} ${task.id}{/}`);
+-			}
++				showTransientHelp(` {green-fg}${formatTaskArchivedMessage(task.id, result.cleanedTaskIds)}{/}`);
++			} else showTransientHelp(` {red-fg}Failed to archive ${task.id}{/}`);
+ 		} catch (error) {
+-			const verb = action === "complete" ? "completing" : "archiving";
+-			showTransientHelp(` {red-fg}Error ${verb} task: ${error instanceof Error ? error.message : "Unknown error"}{/}`);
++			showTransientHelp(` {red-fg}Error archiving task: ${error instanceof Error ? error.message : "Unknown error"}{/}`);
+ 		}
+ 	};
+ 
+@@ -1470,18 +1440,11 @@
+ 		}
+ 	});
+ 
+-	screen.key(["c", "C"], async () => {
+-		if (modalOpen || filterPopupOpen || currentFocus === "filters") return;
+-		const task = getCurrentShortcutTask();
+-		if (!task) return;
+-		await applyTaskLifecycleShortcut(task, "complete");
+-	});
+-
+ 	screen.key(["a", "A"], async () => {
+ 		if (modalOpen || filterPopupOpen || currentFocus === "filters") return;
+ 		const task = getCurrentShortcutTask();
+ 		if (!task) return;
+-		await applyTaskLifecycleShortcut(task, "archive");
++		await archiveTask(task);
+ 	});
+ 
+ 	screen.key(["?"], async () => {

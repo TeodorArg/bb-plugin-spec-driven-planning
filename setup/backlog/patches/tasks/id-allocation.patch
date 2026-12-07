@@ -1,0 +1,139 @@
+--- a/src/core/backlog.ts
++++ b/src/core/backlog.ts
+@@ -1493,7 +1493,7 @@
+ 	 * @returns The next available ID (e.g., "task-42", "draft-5", "doc-3")
+ 	 *
+ 	 * Folder scanning by type:
+-	 * - Task: /tasks, /completed, cross-branch (if enabled), remote (if enabled)
++	 * - Task: /tasks, /completed, /archive/tasks, cross-branch (if enabled), remote (if enabled)
+ 	 * - Draft: /drafts only
+ 	 * - Document: /documents only
+ 	 * - Decision: /decisions only
+@@ -1515,8 +1515,8 @@
+ 	}
+ 
+ 	/**
+-	 * Gets all task IDs that are in use (active or completed) across all branches.
+-	 * Respects cross-branch config settings. Archived IDs are excluded (can be reused).
++	 * Gets occupied task IDs, including retained local archive identities.
++	 * Respects cross-branch config settings.
+ 	 *
+ 	 * This is used for ID generation to determine the next available ID.
+ 	 */
+@@ -1582,7 +1582,7 @@
+ 		return entries;
+ 	}
+ 
+-	private async getActiveAndCompletedTaskIds(): Promise<string[]> {
++	private async getOccupiedTaskIds(): Promise<string[]> {
+ 		const snapshot = await this.loadTasksWithStableBranchSnapshot({
+ 			includeCompleted: false,
+ 			visibleCompleted: false,
+@@ -1596,7 +1596,10 @@
+ 		// Same-repository worktrees share the task ID namespace even before their
+ 		// task files are committed, so include their filesystem state for allocation.
+ 		const worktreeEntries = await this.loadWorktreeTaskStateEntries(taskPrefix);
+-		const occupiedIds = new Set(snapshot.identityIndex.getOccupiedIds());
++		const occupiedIds = new Set([
++			...snapshot.identityIndex.getOccupiedIds(),
++			...(await this.fs.listOccupiedTaskFileIds()),
++		]);
+ 		for (const task of completedTasks) occupiedIds.add(task.id);
+ 		for (const entry of worktreeEntries) {
+ 			if (entry.type === "task" || entry.type === "completed") occupiedIds.add(entry.id);
+@@ -1608,15 +1611,13 @@
+ 	 * Gets all existing IDs for a given entity type.
+ 	 * Used internally by generateNextId to determine the next available ID.
+ 	 *
+-	 * Note: Archived tasks are intentionally excluded - archived IDs can be reused.
+-	 * This makes archive act as a soft delete for ID purposes.
++	 * Saved task identities remain occupied across active, completed and archive storage.
+ 	 */
+ 	private async getExistingIdsForType(type: EntityType): Promise<string[]> {
+ 		switch (type) {
+ 			case EntityType.Task: {
+-				// Get active + completed task IDs from all branches (respects config)
+-				// Archived IDs are excluded - they can be reused (soft delete behavior)
+-				return this.getActiveAndCompletedTaskIds();
++				// Include retained local archive IDs alongside the configured task corpus.
++				return this.getOccupiedTaskIds();
+ 			}
+ 			case EntityType.Draft: {
+ 				// Occupancy includes filename-derived ids: an unparsable file still reserves its
+--- a/src/file-system/operations.ts
++++ b/src/file-system/operations.ts
+@@ -1,4 +1,4 @@
+-import { mkdir, rename, stat, unlink } from "node:fs/promises";
++import { lstat, mkdir, readdir, rename, stat, unlink } from "node:fs/promises";
+ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+ import lockfile from "proper-lockfile";
+ import { DEFAULT_DIRECTORIES, DEFAULT_FILES, DEFAULT_STATUSES, FALLBACK_STATUS } from "../constants/index.ts";
+@@ -19,6 +19,7 @@
+ import type { DraftIdentityFindings } from "../utils/duplicate-detection.ts";
+ import { AmbiguousIdError, isAmbiguousIdError } from "../utils/entity-id.ts";
+ import {
++	buildFilenameIdRegex,
+ 	buildGlobPattern,
+ 	extractAnyPrefix,
+ 	filenameMatchesId,
+@@ -31,6 +32,7 @@
+ import { withoutVacatedTaskLinks } from "../utils/task-links.ts";
+ import {
+ 	AmbiguousTaskIdError,
++	canonicalTaskId,
+ 	draftIdsMatchLoosely,
+ 	extractDraftIdFromFilename,
+ 	findDuplicateDraftFilenameGroups,
+@@ -1031,6 +1033,39 @@
+ 		return sortByTaskId(tasks);
+ 	}
+ 
++	/** Saved filename and frontmatter identities occupy numbers even when task parsing fails. */
++	async listOccupiedTaskFileIds(): Promise<string[]> {
++		const config = await this.loadConfig();
++		const prefix = config?.prefixes?.task ?? "task";
++		const idPattern = buildFilenameIdRegex(prefix);
++		const ids = new Set<string>();
++		const addId = (value: string): void => {
++			const body = value.match(idPattern)?.[1];
++			if (body) ids.add(canonicalTaskId(normalizeId(body, prefix), prefix));
++		};
++		for (const directory of [await this.getTasksDir(), this.completedDir, await this.getArchiveTasksDir()]) {
++			try {
++				await lstat(directory);
++			} catch (error) {
++				if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
++				throw error;
++			}
++			for (const filename of await readdir(directory, { recursive: true })) {
++				if (!filename.toLowerCase().endsWith(".md")) continue;
++				addId(basename(filename));
++				// File-read failures must not turn an occupied store into an empty one.
++				const content = await Bun.file(join(directory, filename)).text();
++				try {
++					const { data } = parseFrontmatter(content);
++					addId(normalizeId(String(data.id ?? ""), prefix));
++				} catch {
++					// A malformed record still reserves any recognizable filename identity.
++				}
++			}
++		}
++		return [...ids];
++	}
++
+ 	async listArchivedTasks(): Promise<Task[]> {
+ 		let archiveTasksDir: string;
+ 		try {
+@@ -1145,11 +1180,7 @@
+ 				const config = await this.loadConfig();
+ 				const taskPrefix = config?.prefixes?.task ?? "task";
+ 
+-				// Get existing task IDs to generate next ID
+-				// Include both active and completed tasks to prevent ID collisions
+-				const existingTasks = await this.listTasks();
+-				const completedTasks = await this.listCompletedTasks();
+-				const existingIds = [...existingTasks, ...completedTasks].map((t) => t.id);
++				const existingIds = await this.listOccupiedTaskFileIds();
+ 
+ 				// Generate new task ID
+ 				const newTaskId = generateNextId(existingIds, taskPrefix, config?.zeroPaddedIds);

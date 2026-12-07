@@ -1,0 +1,79 @@
+--- a/src/core/backlog.ts
++++ b/src/core/backlog.ts
+@@ -3808,8 +3808,8 @@
+ 		return decision;
+ 	}
+ 
+-	async createDocument(doc: Document, autoCommit?: boolean, subPath = ""): Promise<void> {
+-		const { relativePath, removedFilepaths } = await this.fs.saveDocument(doc, normalizeDocumentSubPath(subPath));
++	async createDocument(doc: Document, autoCommit?: boolean, subPath = "", createOnly = false): Promise<void> {
++		const { relativePath, removedFilepaths } = await this.fs.saveDocument(doc, normalizeDocumentSubPath(subPath), createOnly);
+ 		doc.path = relativePath;
+ 
+ 		if (await this.shouldAutoCommit(autoCommit)) {
+@@ -3857,7 +3857,7 @@
+ 				...(tags && tags.length > 0 && { tags }),
+ 			};
+ 
+-			await this.createDocument(document, autoCommit, subPath);
++			await this.createDocument(document, autoCommit, subPath, true);
+ 			return document;
+ 		});
+ 
+--- a/src/file-system/operations.ts
++++ b/src/file-system/operations.ts
+@@ -1508,7 +1508,7 @@
+ 	}
+ 
+ 	// Document operations
+-	async saveDocument(document: Document, subPath = ""): Promise<{ relativePath: string; removedFilepaths: string[] }> {
++	async saveDocument(document: Document, subPath = "", createOnly = false): Promise<{ relativePath: string; removedFilepaths: string[] }> {
+ 		const docsDir = await this.getDocsDir();
+ 		const canonicalId = normalizeDocumentId(document.id);
+ 		document.id = canonicalId;
+@@ -1526,10 +1526,13 @@
+ 		);
+ 		const matchesForId = existingMatches.filter((relative) => {
+ 			const base = relative.split("/").pop() || relative;
+-			const [candidateId] = base.split(" - ");
+-			if (!candidateId) return false;
+-			return documentIdsEqual(canonicalId, candidateId);
++			const candidateId = base.match(/^(doc-\d+)(?: - |\.md$)/)?.[1];
++			return candidateId ? documentIdsEqual(canonicalId, candidateId) : false;
+ 		});
++
++		if (createOnly && matchesForId.length > 0) {
++			throw new Error(`Document ID already exists on disk: ${canonicalId}`);
++		}
+ 
+ 		let sourceRelativePath = document.path ? normalizeDocumentRelativePath(document.path) : undefined;
+ 		if (!sourceRelativePath && matchesForId.length > 0) {
+@@ -1597,6 +1600,16 @@
+ 			recordUnreadableDirectory(error, unreadable);
+ 			return [];
+ 		}
++	}
++
++	/** Filename IDs reserve their number even when a document has no valid frontmatter. */
++	async listOccupiedDocumentFileIds(): Promise<string[]> {
++		const docsDir = await this.getDocsDir();
++		const files = await Array.fromAsync(new Bun.Glob("**/doc-*.md").scan({ cwd: docsDir, followSymlinks: true }));
++		return files.flatMap((file) => {
++			const match = (file.split("/").pop() || file).match(/^(doc-\d+)(?: - |\.md$)/);
++			return match?.[1] ? [match[1]] : [];
++		});
+ 	}
+ 
+ 	/** Lists documents, skipping files that cannot be read or parsed and collecting their paths in `unreadable`. */
+--- a/src/utils/id-generators.ts
++++ b/src/utils/id-generators.ts
+@@ -47,7 +47,8 @@
+ 		}
+ 	}
+ 
+-	// Add local document IDs
++	// Files without parseable frontmatter still occupy their filename IDs.
++	allIds.push(...(await core.filesystem.listOccupiedDocumentFileIds()));
+ 	for (const doc of docs) {
+ 		allIds.push(doc.id);
+ 	}

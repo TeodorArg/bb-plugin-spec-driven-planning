@@ -1,0 +1,12 @@
+--- a/src/core/content-store.ts
++++ b/src/core/content-store.ts
+@@ -1219,7 +1219,8 @@
+ 			if (!this.isRootWatcherCurrent(epoch)) return;
+ 			const base = basename(absolutePath);
+ 			if (!base.endsWith(".md")) {
+-				if (relativePath === null) await this.refreshDocumentsFromDisk(undefined, epoch);
++				// Atomic saves may report only the temporary name or its directory.
++				if (eventType === "rename" || relativePath === null) await this.refreshDocumentsFromDisk(undefined, epoch);
+ 				return;
+ 			}
+ 			const id = documentFilenameId(base);

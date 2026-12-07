@@ -1,0 +1,148 @@
+# Spec-Driven Planning
+
+Plan work in BB with a Backlog.md task board and the OpenSpec files that explain what needs to change. Select a card to see its assignees and acceptance criteria, or open a milestone to see which tasks are still in progress. A board can belong to one project or serve several checkouts.
+
+[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [5. Work from a spec](#5-work-from-a-spec) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
+
+## 1. Install the plugin
+
+**Requirements.** On the machine that hosts BB, you need BB 0.51 or later, macOS or Linux, Node.js 22.12 or later with npm, Bash, curl, tar, patch, shasum and access to GitHub and npm. Your project must already be registered in BB. Its folder can be outside Git.
+
+Install the tagged release on your BB host:
+
+```sh
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-family-planning.git@v0.1.0
+```
+
+For a single project, use its registered checkout path to connect it and set up the board tools:
+
+```sh
+bb family-planning setup --connect "/absolute/path/to/your/bb-project"
+```
+
+A newly connected project gets its own board. If the project already uses a shared board, setup uses that board folder. To choose a shared layout before setup, [connect your projects](#2-connect-projects) first and then [set up each board](#3-set-up-a-board).
+
+Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-and-edit-a-task). For a board that already has planning files, check [which editing options are available](#existing-boards).
+
+![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
+
+To build from source, extract the [v0.1.0 source archive](https://github.com/TeodorArg/bb-plugin-family-planning/archive/refs/tags/v0.1.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+
+```sh
+./install.sh "/absolute/path/to/your/bb-project"
+```
+
+## 2. Connect projects
+
+**With an agent.** Give your BB agent the project names or absolute checkout paths and say where planning files should live. One request can cover both connection and setup.
+
+> Use Observatory as the shared board for Telescope and Website. Give Mobile its own board. Install the planning tools in Observatory and Mobile, then show me which projects use each board.
+
+The agent matches the names to BB projects, saves the connections and runs setup in the two board folders. Telescope and Website keep their code in their own checkouts. Once the agent confirms setup, [create your first task](#4-create-and-edit-a-task).
+
+**In the panel.**
+
+1. Open **Configure projects** and select the BB projects you want to see.
+2. Choose **Own board** to keep tasks and specs in that project's folder. To share a board, select the project whose folder holds the planning files.
+3. Choose **Save connections**. Switch between projects with **View project**. A project using a shared board shows the cards assigned to it. Existing files stay in their original folders.
+4. For each new board folder, [set up the tools](#3-set-up-a-board). If you also want the board to use the project colors and icons from your sidebar, [connect ThreadPalette](#project-colors-and-icons).
+
+## 3. Set up a board
+
+In **Setup**, check the **Board folder**, choose **Set up project** and wait for completion. From a terminal, you can run the same setup for the connected default board with one command.
+
+```sh
+bb family-planning setup
+```
+
+To choose another connected board, pass its absolute folder path, for example `bb family-planning setup "/path/to/observatory"`. Projects sharing that board use the same installation.
+
+| What setup adds | Where to find it |
+| --- | --- |
+| Patched Backlog.md CLI and board settings | `.local-runtime/backlog-kanban/bin/backlog` and `backlog/config.yml` |
+| OpenSpec CLI and the default `spec-driven` schema | `.local-runtime/backlog-kanban/bin/openspec` and `openspec/config.yaml` |
+| Instructions for planning, handing off and verifying work | A section in the board's `AGENTS.md`, alongside existing project instructions |
+
+For a new shared board, setup adds the selected subprojects to the `projects` list in `backlog/config.yml`. When adding a subproject to an existing board, check that its name is in that list or that its project adapter maps the checkout.
+
+### Existing boards
+
+You can connect an existing board to browse its files. The built-in task editor requires `filesystem_only: true` in `backlog/config.yml`. Setup uses this mode on new boards and preserves the settings of existing boards. If you used an earlier version to set up a filesystem-only board, run setup once more to enable editing. Cards with unrecognized frontmatter fields stay available to read. Use the project's existing tools to edit them.
+
+For a Git-backed board, use its existing CLI or its configured project adapter. A trusted primary board can supply a compatible `scripts/planning.mjs` for additional actions, including editing records and starting an agent in a specific checkout. Enable **Allow project commands** to use that adapter.
+
+## 4. Create and edit a task
+
+1. On a newly set up board, choose **Board > New task** and enter a title, such as “Export a night of observations”.
+2. Choose a priority and enter the assignee's name. On a shared board, check **Task project**. If the form requires labels, select at least one. For a required milestone, select it or enter the approval reference for an exception.
+3. Select **Create**. Open the new card and choose **Edit task**. Change its status, title, priority or assignees, then select **Save**.
+4. Use **Table** to compare assignees, priorities and labels across cards. Open **Overview** for the distribution by status and the list of blocked tasks. High, Medium and Low use red, amber and green badges. The priority menus also support your board's custom values.
+
+For a task with a milestone and acceptance criteria, you can use the local CLI from the board folder. On a shared board, add `--project Telescope` to the create command, using the project's configured name.
+
+```sh
+backlog=.local-runtime/backlog-kanban/bin/backlog
+"$backlog" milestone add "First observation"
+"$backlog" task create "Export a night of observations" \
+  --milestone "First observation" --priority High --assignee @sam \
+  --ac "The CSV includes every observation from the selected night."
+"$backlog" task list --plain
+```
+
+### Who does what?
+
+The coordinator creates the card and records the acceptance criteria. The assignee does the work and checks the result. The card's **People** section shows the recorded roles. **Created by** comes from a creation event. **Reported by** and **Last recorded edit by** appear when that information is available.
+
+On a board with a project adapter, **Edit author** identifies who is making a change. In an agent handoff, **Shared task author** identifies who should update the card. The execution project and checkout identify where the work belongs.
+
+## 5. Work from a spec
+
+An OpenSpec **specification** describes the current requirements for a capability. A **change** holds the proposal, updates to those requirements and implementation steps. A Backlog.md **milestone** groups tasks that contribute to one outcome.
+
+![OpenSpec map showing a change, its documents and a related specification in a fictional observatory project](screenshots/openspec.png)
+
+1. **Start a change.** From the board folder, create the change and ask OpenSpec which document to write next.
+
+   ```sh
+   openspec=.local-runtime/backlog-kanban/bin/openspec
+   "$openspec" new change observation-export
+   "$openspec" status --change observation-export
+   ```
+
+   Use the status output to see which documents are ready to write. Ask your project agent to draft the proposal and task list for the change, or write them yourself using the project's schema. Once those documents are saved, they appear in BB.
+
+2. **Read the proposal and steps.** In **OpenSpec**, choose **List** to browse groups or **Map** to see the selected group's documents. Open the proposal for the reason behind the work and `tasks.md` for the steps. Related specifications match by capability folder name. Current requirements live in `openspec/specs/` and active changes in `openspec/changes/`. Dates shown for archived changes come from folder names under `openspec/changes/archive/`.
+3. **Link a task.** When creating a card with the CLI, add `--ref openspec/changes/observation-export/tasks.md` once the file exists. Record the relevant step number in the description or acceptance criteria. Boards with a compatible adapter also offer **Create task from this file**.
+4. **Review the milestone.** Open **Milestones, documents and decisions > Milestones**. Choose **Task map** to see its goal, referenced OpenSpec files and linked tasks grouped by status. **Open milestone document** opens the full text.
+5. **Verify the result.** Check the acceptance criteria, record the outcome on the card and mark the verified step in `tasks.md`. Follow the project's review and archive process.
+
+## Project colors and icons
+
+Install the optional ThreadPalette plugin if you want the project badges on the board to match the BB sidebar. The board works with plain project badges by default.
+
+```sh
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-threadpalette.git@v0.5.0
+```
+
+1. In BB, open **Settings > Appearance > Interface** and set **Sidebar thread list** to **Projects and threads**.
+2. Select the pencil beside a project, choose its icon or emoji, set the icon and name colors, and choose **Save**.
+3. On the next board refresh, the cards, table and task details use that project's icon, colors and bold-name setting. Project names and checkout paths come from BB. Choose the projects and their board folders in Spec-Driven Planning. [ThreadPalette project appearance](https://github.com/TeodorArg/bb-plugin-threadpalette#project-appearance)
+
+## Settings
+
+| Setting | When to use it |
+| --- | --- |
+| **Primary board folder** | Enter the absolute path of the checkout that holds the primary board's `backlog/` and `openspec/`. Leave it empty if every project owns its board. |
+| **Projects and boards** | Select which BB projects appear under **View project** and which board each uses. |
+| **Allow project commands** | Allow BB to execute the primary board's trusted planning adapter. The built-in task editor on a filesystem-only board works with this setting off after setup. |
+| **Show settings in Russian** | English is the default. Enable this option for Russian plugin controls. Task text, project names, labels and documents keep their original language. |
+
+Interface translations are grouped by language and bundled at build time. [English strings](locales/en/) · [Russian strings](locales/ru/)
+
+## Credits and licenses
+
+| Component | Author and source | What this plugin uses |
+| --- | --- | --- |
+| Backlog.md | Alex Gavrilescu (MrLesk) and contributors. [Upstream source](https://github.com/MrLesk/Backlog.md/tree/v1.51.0) · [MIT license](setup/backlog/LICENSE) | Setup builds version 1.51.0 with [27 shared patches](setup/backlog/series) for tasks, milestones, documents and board updates, plus [one patch for editing tasks in BB](setup/backlog/bb-write.patch). |
+| OpenSpec | OpenSpec Contributors. [Upstream source](https://github.com/Fission-AI/OpenSpec/tree/v2.0.0) · [MIT license](https://github.com/Fission-AI/OpenSpec/blob/v2.0.0/LICENSE) | Setup installs the upstream CLI at [version 2.0.0](setup/openspec/package.json). |
+| Backlog task formatting | StreamlinedStartup. [Original BB plugin](https://github.com/StreamlinedStartup/bb-plugin-backlog) · [MIT license](planning-format.LICENSE) | The [task reader and formatter](planning-format.ts) adapts code from this project. |

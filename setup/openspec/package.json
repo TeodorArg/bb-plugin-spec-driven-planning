@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "dependencies": {
+    "@fission-ai/openspec": "2.0.0"
+  }
+}

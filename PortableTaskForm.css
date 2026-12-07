@@ -1,5 +1,5 @@
-.fmf .portable-task { max-width: 840px; }
-.fmf .portable-task fieldset {
+.sdp .portable-task { max-width: 840px; }
+.sdp .portable-task fieldset {
  border: 0;
  padding: 0;
  margin: 0;
@@ -7,5 +7,5 @@
  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
  gap: 10px 16px;
 }
-.fmf .portable-task .portable-title { grid-column: 1 / -1; }
-.fmf .portable-task .error pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sdp .portable-task .portable-title { grid-column: 1 / -1; }
+.sdp .portable-task .error pre { white-space: pre-wrap; overflow-wrap: anywhere; }

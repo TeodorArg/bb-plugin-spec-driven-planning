@@ -4,5 +4,5 @@ import { SourcePicker } from './SourcePicker';
 
 export function BoardSettings() {
   const {values} = useSettings();
-  return <div className="fmf fmf-settings"><SourcePicker settingsOnly showRussian={values?.showRussian === true} /></div>;
+  return <div className="sdp sdp-settings"><SourcePicker settingsOnly showRussian={values?.showRussian === true} /></div>;
 }

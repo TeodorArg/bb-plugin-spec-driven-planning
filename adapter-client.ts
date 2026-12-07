@@ -2,8 +2,8 @@ import { Worker } from 'node:worker_threads';
 
 type Caller = (...args: any[]) => Promise<any>;
 type Method = 'readBoard' | 'findTask' | 'updateTask' | 'createTask' | 'handoff' | 'runCheck' | 'cli'
-  | 'saveRecord' | 'createRecord' | 'prepareArticle' | 'verifiedSource';
-type Metadata = {ROOT:string; MODULES:Record<string,string>; ARTICLE_MODULES?:string[]};
+  | 'saveRecord' | 'createRecord' | 'verifiedSource';
+type Metadata = {ROOT:string; MODULES:Record<string,string>};
 type Adapter = Metadata & Record<Method, Caller> & {formatCliResult?: Caller; dispose(): Promise<void>};
 type Pending = {resolve(value: any): void; reject(error: Error): void};
 type Reply = {id:number; value?:unknown; error?:{message:string; name:string; stack?:string; code?:string}};

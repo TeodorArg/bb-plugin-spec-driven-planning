@@ -13,7 +13,7 @@ function host(saved, storage) {
     for (const listener of listeners) listener(read(schema), previous);
   };
   return {schema, set, services, stop:()=>disposals.forEach(dispose=>dispose()), reloads:()=>reloads, api:{
-    pluginId:'family-planning',
+    pluginId:'spec-driven-planning',
     log:{error:error=>assert.fail(String(error))},
     sdk:{plugins:{reload:async()=>{reloads++;}}},
     settings:{define:descriptors=>{

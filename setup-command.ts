@@ -3,7 +3,7 @@ import { realpathSync, statSync } from 'node:fs';
 import type { createSourceAccess } from './sources.ts';
 import { errorMessages } from './locales/errors.ts';
 
-export const setupUsage = 'bb family-planning setup [--connect] [absolute-project-folder] [--json]';
+export const setupUsage = 'bb spec-driven-planning setup [--connect] [absolute-project-folder] [--json]';
 
 export async function setupCommandTarget(argv: string[], sources: ReturnType<typeof createSourceAccess>, showRussian = false) {
   const text = errorMessages(showRussian);

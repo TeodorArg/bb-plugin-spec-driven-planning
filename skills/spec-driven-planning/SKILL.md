@@ -1,5 +1,5 @@
 ---
-name: family-planning
+name: spec-driven-planning
 description: Set up Spec-Driven Planning in chat, connect BB projects to shared or independent boards, install the patched Backlog.md CLI and the OpenSpec CLI, or inspect tasks and hand work to an agent.
 ---
 
@@ -22,20 +22,20 @@ Speak the user's language. Each board has a folder for its tasks and specificati
 1. List the available BB checkouts and their existing connections.
 
    ```sh
-   bb plugin rpc call family-planning sources_list --json
+   bb plugin rpc call spec-driven-planning sources_list --json
    ```
 
 2. Identify the board folder and the projects it serves. Use the layout the user supplied. If a choice is missing, show the relevant checkout names and paths and ask which belong together. A project can keep its own board. Connecting it to another board leaves its existing files in place.
 3. For one registered BB project that should use its own new board, connect it and install the tools in one command. Use the absolute checkout path from step 1, wait for completion, then continue to step 6. If the project is already connected, this command uses its assigned board.
 
    ```sh
-   bb family-planning setup --connect "/absolute/project/folder"
+   bb spec-driven-planning setup --connect "/absolute/project/folder"
    ```
 
    If the requested connections are already saved, continue to step 5. Otherwise, match each selected checkout to its ID in `projects`. Keep the existing primary folder unless the user chose a different one. To set the primary folder, run the following command with its absolute path, then refresh `sources_list`. Changing it redirects every connection that points to `@primary`.
 
    ```sh
-   bb plugin config family-planning set planningRoot "/absolute/board/folder"
+   bb plugin config spec-driven-planning set planningRoot "/absolute/board/folder"
    ```
 
 4. Save the requested layout. Each connection maps `sourceId` to `boardSourceId`. Use `null` for the checkout's own board, `"@primary"` for the primary board, or the ID of another connected checkout with its own board. If a primary folder is configured, its checkout is already connected. Independent boards can run without a primary folder. Write the complete connection list and the current revision to a temporary JSON file. For example, a single project sharing the primary board would have this layout (replace both placeholders with values from `sources_list`).
@@ -44,11 +44,11 @@ Speak the user's language. Each board has a folder for its tasks and specificati
    {"expectedRevision":"CURRENT_REVISION","connections":[{"sourceId":"CHECKOUT_ID","boardSourceId":"@primary"}]}
    ```
 
-   Run `bb plugin rpc call family-planning sources_set --input-file "$layout_file" --json` with that file. Keep existing connections when merging the requested choices. If the revision changed, refresh the layout and reapply those choices. Remove the temporary file after the save.
+   Run `bb plugin rpc call spec-driven-planning sources_set --input-file "$layout_file" --json` with that file. Keep existing connections when merging the requested choices. If the revision changed, refresh the layout and reapply those choices. Remove the temporary file after the save.
 5. For each distinct board folder selected for installation, run the setup command with its exact connected path. On an existing board with its own planning tools, use the established commands unless the user requested setup.
 
    ```sh
-   bb family-planning setup "/absolute/board/folder"
+   bb spec-driven-planning setup "/absolute/board/folder"
    ```
 
    With a primary board or a single independent board, you can omit the path. Add `--json` to get the setup result as JSON.
@@ -56,11 +56,11 @@ Speak the user's language. Each board has a folder for its tasks and specificati
    Setup builds a patched copy of [Backlog.md](https://github.com/MrLesk/Backlog.md) and installs the [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) from its pinned upstream package. Both run from `.local-runtime/backlog-kanban/bin/` in the board folder. The installer fetches its own pnpm and Bun. It requires Node.js 22.12 or later, Bash, curl, tar, patch, shasum and access to GitHub and the npm registry. Global installations of Backlog.md, OpenSpec, pnpm and Bun are optional.
 6. Wait for the command to finish and read the result. Report which projects use each board and which folders finished setup. If a command fails, include the folder and the returned reason. A new shared board includes the selected child projects in its Backlog.md project list. On an existing board, check the configured project names before assigning a task.
 
-BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-family-planning/blob/v0.1.0/README.md#project-colors-and-icons).
+BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.1/README.md#project-colors-and-icons).
 
 ## Work with a connected board
 
-Read the board's AGENTS.md and use its configured project and checkout. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb family-planning task TASK-ID --plain`.
+Read the board's AGENTS.md and use its configured project and checkout. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb spec-driven-planning task TASK-ID --plain`.
 
 ### From a request to a linked task
 

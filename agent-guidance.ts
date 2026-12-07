@@ -1,7 +1,7 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-const marker = '<!-- bb-plugin-family-planning instructions -->';
+const marker = '<!-- bb-plugin-spec-driven-planning instructions -->';
 const guidance = `## Spec-Driven Planning
 
 ${marker}
@@ -26,7 +26,9 @@ function openInstructions(root: string, flags: number) {
 }
 
 function containsInstructions(text: string) {
-  return text.split(/\r?\n/).some(line => line.trimEnd() === marker);
+  if (text.split(/\r?\n/).some(line => line.trimEnd() === marker)) return true;
+  // The heading and BB instruction marker also identify guidance from older installations.
+  return /^## Spec-Driven Planning[ \t]*\r?\n\r?\n<!-- bb-plugin-[a-z0-9-]+ instructions -->[ \t]*\r?$/m.test(text);
 }
 
 export function hasAgentGuidance(root: string): boolean {

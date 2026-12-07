@@ -18,17 +18,17 @@ test('reloads transitive imports, preserves large CLI output and drains pending 
   await writeFile(entry, `
     import version from './version.mjs';
     import {writeFile} from 'node:fs/promises';
-    export const ROOT=${JSON.stringify(root)},MODULES={APP:'app'},ARTICLE_MODULES=['APP'];
+    export const ROOT=${JSON.stringify(root)},MODULES={APP:'app'};
     export function readBoard(){return version}
     export function cli(){return 'x'.repeat(81920)}
     export async function updateTask(){await new Promise(r=>setTimeout(r,20));await writeFile(ROOT+'/saved',version);return version}
     export function findTask(){throw Object.assign(new Error('Missing task'),{code:'ENOENT'})}
-    export const createTask=readBoard,handoff=readBoard,runCheck=readBoard,saveRecord=readBoard,createRecord=readBoard,prepareArticle=readBoard,verifiedSource=readBoard;
+    export const createTask=readBoard,handoff=readBoard,runCheck=readBoard,saveRecord=readBoard,createRecord=readBoard,verifiedSource=readBoard;
   `);
   const old = await openAdapter(entry,worker);
   t.after(()=>old.dispose());
   assert.equal(await old.readBoard(),'old');
-  assert.deepEqual(old.ARTICLE_MODULES,['APP']);
+  assert.deepEqual(old.MODULES,{APP:'app'});
   assert.equal(old.formatCliResult,undefined);
   assert.equal((await old.cli()).length,81920);
   await assert.rejects(old.findTask('missing'), {message:'Missing task', code:'ENOENT'});

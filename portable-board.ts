@@ -56,14 +56,19 @@ function readRecord(root: string, file: string, kind: string, storage: string, s
   return { id, kind, path: path.relative(root, file), title, raw, revision: revision(raw), storage, errors };
 }
 
-export function readPortableBoard(root: string, showRussian=false) {
+export function readBoardConfig(root: string, showRussian=false) {
   const backlog = path.join(root, 'backlog');
   const configPath = path.join(backlog, 'config.yml');
   if (!lstatSync(backlog, { throwIfNoEntry: false })?.isDirectory() ||
       !lstatSync(configPath, { throwIfNoEntry: false })?.isFile()) {
     throw new Error(errorMessages(showRussian).missingBacklog);
   }
-  const config = parse(readFileSync(configPath, 'utf8')) ?? {};
+  return parse(readFileSync(configPath, 'utf8')) ?? {};
+}
+
+export function readPortableBoard(root: string, showRussian=false) {
+  const backlog = path.join(root, 'backlog');
+  const config = readBoardConfig(root,showRussian);
   const project = String(config.project_name || path.basename(root));
   const archiveAvailable = lstatSync(path.join(backlog, 'archive'), { throwIfNoEntry: false })?.isDirectory();
   const folders = [

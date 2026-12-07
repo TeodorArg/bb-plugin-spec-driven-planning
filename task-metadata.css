@@ -1,4 +1,4 @@
-.fmf .chip.priority-chip {
+.sdp .chip.priority-chip {
   --priority: var(--subtle);
   color: var(--priority);
   background: color-mix(in srgb, var(--priority) 12%, var(--page));
@@ -6,10 +6,10 @@
   border-inline-start: 3px solid var(--priority);
   font-weight: 650;
 }
-.fmf .priority-chip[data-priority="high"] { --priority: color-mix(in srgb, #e55459 62%, var(--ink)); }
-.fmf .priority-chip[data-priority="medium"] { --priority: color-mix(in srgb, #bd880a 63%, var(--ink)); }
-.fmf .priority-chip[data-priority="low"] { --priority: color-mix(in srgb, #289467 61%, var(--ink)); }
-.fmf .card-assignees { margin-block: 5px; overflow-wrap: anywhere; }
-.fmf .task-people dl { display: grid; grid-template-columns: fit-content(45%) 1fr; gap: 4px 10px; margin: 0; font-size: 12px; }
-.fmf .task-people dt { color: var(--subtle); }
-.fmf .task-people dd { margin: 0; overflow-wrap: anywhere; }
+.sdp .priority-chip[data-priority="high"] { --priority: color-mix(in srgb, #e55459 62%, var(--ink)); }
+.sdp .priority-chip[data-priority="medium"] { --priority: color-mix(in srgb, #bd880a 63%, var(--ink)); }
+.sdp .priority-chip[data-priority="low"] { --priority: color-mix(in srgb, #289467 61%, var(--ink)); }
+.sdp .card-assignees { margin-block: 5px; overflow-wrap: anywhere; }
+.sdp .task-people dl { display: grid; grid-template-columns: fit-content(45%) 1fr; gap: 4px 10px; margin: 0; font-size: 12px; }
+.sdp .task-people dt { color: var(--subtle); }
+.sdp .task-people dd { margin: 0; overflow-wrap: anywhere; }

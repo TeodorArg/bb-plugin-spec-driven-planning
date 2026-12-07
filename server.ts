@@ -3,7 +3,7 @@ import path from 'node:path';
 import { openAdapter } from './adapter-client';
 import { defineRpcContract, type BbPluginApi } from '@get-bb/plugin-sdk';
 import { z } from 'zod';
-import { readPortableBoard } from './portable-board';
+import { readBoardConfig, readPortableBoard } from './portable-board';
 import { portableCreate, portableCreateInput, portableUpdate, portableUpdateInput, portableWriteAccess } from './portable-writes';
 import { sourceRpc, createSourceAccess } from './sources';
 import { defineBoardSettings } from './settings';
@@ -33,7 +33,6 @@ export const rpcContract=defineRpcContract({
  check:{input:taskInput.extend({action:z.literal('read-task')}),output:z.any()},
  record_save:{input:z.object({expectedRoot,path:z.string(),revision:z.string(),raw:z.string(),actor:z.string().min(1),operationId:z.string()}),output:z.any()},
  record_create:{input:z.object({expectedRoot,kind:z.enum(['doc','decision','milestone']),title:z.string().min(1),actor:z.string().min(1),operationId:z.string(),sourcePath:z.string().optional()}),output:z.any()},
- prepare:{input:z.object({expectedRoot,id:z.string(),checkout:z.string().optional(),runId:z.string(),sourceId:z.string(),asOf:z.string(),actor:z.string().min(1),operationId:z.string()}),output:z.any()},
 });
 type SettingsText = ReturnType<Awaited<ReturnType<typeof defineBoardSettings>>['text']>;
 
@@ -168,6 +167,9 @@ export default async function plugin(bb:BbPluginApi){
    if (!root) throw Error(settings.text().chooseProject);
    const api=trusted ? await operations(root) : null;
    const board=api ? await api.readBoard() : readPortableBoard(root,showRussian);
+   if (api && board.catalog?.requireTaskMetadata === undefined) {
+     board.catalog = {...board.catalog, requireTaskMetadata:readBoardConfig(root,showRussian).require_task_metadata === true};
+   }
    const environments=await bb.sdk.environments.list({path:root,limit:100});
    const environment=environments.find(e=>e.path===root);
    const portableProjects:string[] = !api ? board.catalog?.projects ?? [] : [];
@@ -179,8 +181,7 @@ export default async function plugin(bb:BbPluginApi){
    const repositories:Record<string,string> = api?.MODULES ?? {};
    const projectModules=api ? Object.keys(repositories) : portableProjects;
    const defaultModule=projectModules.find(key=>repositories[key]===path.basename(root)) ?? projectModules[0] ?? '';
-   const articleModules:string[]=api?.ARTICLE_MODULES ?? [];
-   return {...board,projects,threads,root,projectModules,defaultModule,articleModules,portableWrites,projectOperations:Boolean(api),environmentId:environment?.id??null,hostId:environment?.hostId??null};
+   return {...board,projects,threads,root,projectModules,defaultModule,portableWrites,projectOperations:Boolean(api),environmentId:environment?.id??null,hostId:environment?.hostId??null};
   }
  async function installBoard(requested:string) {
    const {root,trusted,showRussian}=await resolveSelection(requested);
@@ -222,7 +223,9 @@ export default async function plugin(bb:BbPluginApi){
   },
   create:input=>withAdapter(input.expectedRoot,input.module,async api=>{
    const fields={
-    assignee:input.assignee,priority:input.priority,labels:input.labels,
+    ...(input.assignee.length ? {assignee:input.assignee} : {}),
+    ...(input.priority ? {priority:input.priority} : {}),
+    ...(input.labels.length ? {labels:input.labels} : {}),
     ...(input.sourcePath ? {references:[await api.verifiedSource(input.sourcePath)]} : {}),
     ...(input.parent ? {parent_task_id:input.parent} : {}),
     ...(input.milestone ? {milestone:input.milestone} : {})
@@ -240,7 +243,6 @@ export default async function plugin(bb:BbPluginApi){
   check:async input=>(await operations(input.expectedRoot,input.module)).runCheck(input),
   record_save:async input=>{const result=await (await operations(input.expectedRoot)).saveRecord({...input,source:'bb'});signal();return result},
   record_create:async input=>{const result=await (await operations(input.expectedRoot)).createRecord(input);signal();return result},
-  prepare:async input=>{const result=await (await operations(input.expectedRoot)).prepareArticle(input);signal();return result},
  });
  bb.cli.register({
   name:'spec-driven-planning',

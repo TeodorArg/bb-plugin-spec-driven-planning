@@ -18,7 +18,9 @@ test('installs project instructions once and preserves existing instructions', t
   const existing = '# Team instructions\r\n\r\n## Backlog Kanban\r\nKeep the changelog current.';
   writeFileSync(file, existing);
   assert.equal(installAgentGuidance(root), 'appended');
-  const edited = readFileSync(file, 'utf8').replace('**Plan.**', '**Plan carefully.**');
+  const installed = readFileSync(file, 'utf8');
+  assert.ok(installed.includes(currentMarker));
+  const edited = installed.replace(currentMarker, currentMarker + '\r\n\r\nKeep the owner approval on the card.');
   assert.ok(edited.startsWith(existing + '\r\n\r\n## Spec-Driven Planning\r\n'));
   writeFileSync(file, edited);
   assert.equal(installAgentGuidance(root), 'present');

@@ -1,6 +1,6 @@
 ---
 name: spec-driven-planning
-description: Set up Spec-Driven Planning in chat, connect BB projects to shared or independent boards, install the patched Backlog.md CLI and the OpenSpec CLI, or inspect tasks and hand work to an agent.
+description: Set up Spec-Driven Planning in chat, connect BB projects to shared or independent boards, install the patched Backlog.md CLI and the OpenSpec CLI, turn an approved OpenSpec change into linked Backlog.md tasks, or hand authorized work to agents.
 ---
 
 # Spec-Driven Planning
@@ -56,26 +56,33 @@ Speak the user's language. Each board has a folder for its tasks and specificati
    Setup builds a patched copy of [Backlog.md](https://github.com/MrLesk/Backlog.md) and installs the [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) from its pinned upstream package. Both run from `.local-runtime/backlog-kanban/bin/` in the board folder. The installer fetches its own pnpm and Bun. It requires Node.js 22.12 or later, Bash, curl, tar, patch, shasum and access to GitHub and the npm registry. Global installations of Backlog.md, OpenSpec, pnpm and Bun are optional.
 6. Wait for the command to finish and read the result. Report which projects use each board and which folders finished setup. If a command fails, include the folder and the returned reason. A new shared board includes the selected child projects in its Backlog.md project list. On an existing board, check the configured project names before assigning a task.
 
-BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.1/README.md#project-colors-and-icons).
+BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.2/README.md#project-colors-and-icons).
 
 ## Work with a connected board
 
-Read the board's AGENTS.md and use its configured project and checkout. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb spec-driven-planning task TASK-ID --plain`.
+Read the board and execution checkout instructions. Their ownership, task ID, write and verification rules take precedence throughout this workflow. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb spec-driven-planning task TASK-ID --plain`.
 
-### From a request to a linked task
+### Prepare the change with the owner
 
-1. Identify who is coordinating the request and who will carry it out. The coordinator records the accepted scope, assignee, priority and acceptance criteria on the card. One person can do both jobs. Use an existing milestone when the task contributes to its goal. Keep shared background in a Backlog.md document and record the rationale for an agreed choice in a decision record.
-2. When work changes a requirement, check the current OpenSpec capability and existing changes before creating another. On a board initialized by the plugin, run the local tools from the board folder. The following example starts a change and retrieves the proposal template and its output path.
+Read the relevant implementation, tests, project conventions, current requirements and related changes. Explain what the code does today, which behavior should change and how to verify it. Identify open decisions and record the reasons for agreed choices in the existing project decision records.
 
-   ```sh
-   openspec=.local-runtime/backlog-kanban/bin/openspec
-   backlog=.local-runtime/backlog-kanban/bin/backlog
-   "$openspec" new change observation-export
-   "$openspec" status --change observation-export
-   "$openspec" instructions proposal --change observation-export
-   ```
+Reuse the relevant active change. Use the project’s prescribed commands. The examples below use the local tools on a board initialized by the plugin.
 
-3. Write the proposal using the returned instructions. Check `status` for the next artifact and request its instructions by name. The default schema uses a proposal, requirement changes, design and implementation tasks. When the relevant file exists, link it from the card. Use a board-relative path and put the step number in the description or acceptance criteria. For example, if step 1.1 covers exporting observations:
+```sh
+openspec=.local-runtime/backlog-kanban/bin/openspec
+backlog=.local-runtime/backlog-kanban/bin/backlog
+"$openspec" new change observation-export
+"$openspec" status --change observation-export
+"$openspec" instructions proposal --change observation-export
+```
+
+Follow the project's schema to draft the proposal, requirements, design and numbered steps in `tasks.md`. Show the owner the exact change, exclusions, acceptance criteria and unresolved decisions. Explain that approval of this plan will create or update the linked board work. Proceed with board writes once the owner explicitly approves that plan. Start executors only when the authorization covers implementation and delegation. Clarify any missing permission for the affected action. Carry forward explicit approval already given for the same content and actions. If requirements change materially, return the affected scope to the owner before proceeding with it.
+
+### Create the approved work on the board
+
+1. The coordinator reads the approved steps and the board's existing milestones, cards, references and criteria. Match by project, change file, step and intended result. Check the text when a step has been renumbered. Resolve ambiguous matches before writing the affected cards. On a retry, check what the previous attempt already saved.
+2. Group steps by independently verifiable result. Reuse a milestone when its goal fits. Use a parent and children when the work needs separate assignments or dependencies. Respect the board's project boundaries for parent-child links. When tasks in different modules cannot share a parent, link them to the change and record supported dependencies. Follow the board's required fields and status rules. Keep parents with unfinished children Blocked and list those child IDs in the parent notes. Give each executable card its board-relative source path, step numbers, observable acceptance criteria and known dependencies. Preserve previous results and unrelated edits. If a criterion changes, reassess its evidence before carrying its checkmark forward. A single coordinator writes the shared plan.
+3. Use the board's supported CLI or API. On a shared board, pass its configured project name. For example, once the file exists and the coordinator has confirmed the card is missing:
 
    ```sh
    "$backlog" task create "Export observations" --assignee @sam \
@@ -83,6 +90,11 @@ Read the board's AGENTS.md and use its configured project and checkout. For a sh
      --ac "Step 1.1: the CSV contains every selected observation."
    ```
 
-   To link an existing card, use `"$backlog" task edit TASK-ID --add-ref openspec/changes/observation-export/tasks.md`. On a shared board, use the configured `--project` name when creating the card. These local commands work without a project adapter.
-4. Give the assignee the public task ID, execution checkout, source file and step, acceptance criteria and permitted actions. For edits through a board API, use the supported fields, actual author and current revision. Reuse the operation ID on retries. If edits conflict, retain the draft while comparing the current values.
-5. The assignee checks the implementation against the requirements, records the results and remaining blockers on the card, and marks verified steps in `tasks.md`. Run `"$openspec" validate observation-export --type change --strict` to check the change files. The coordinator follows the project's review and archive process. Repository changes, publication and deployment follow the checkout's own instructions.
+   For an existing card missing the reference, use `"$backlog" task edit TASK-ID --add-ref openspec/changes/observation-export/tasks.md`. Use the fields supported by the chosen operation, including the actual author and current revision where required. For operations supporting retry IDs, reuse the original ID when retrying the identical request. On a conflict, reread the current values and preserve concurrent edits before submitting a revised request.
+4. Compare the saved cards to the approved steps. Report the milestone and public task IDs exactly as the board returns them, including any module prefix, what each card covers, and any unresolved blockers. Continue directly to execution when the owner's authorization includes it.
+
+### Execute and verify
+
+Give each authorized executor its task ID, execution checkout, source file and steps, criteria and permitted actions. Run independent tasks concurrently when their dependencies are satisfied and their write scopes are disjoint. Coordinate work on shared files. Identify the authorized writer for each card and the coordinator responsible for the shared plan. A compatible project adapter with project commands enabled can prepare the handoff and launch an executor. Otherwise use the project's authorized execution route.
+
+Check the implementation using the project's conventions and evidence for each acceptance criterion. The executor supplies evidence to the designated card writer. Once the writer records the verified criteria or blocker, the coordinator checks the saved result and ticks only the steps it establishes in `tasks.md`. Reconcile affected parent tasks and milestones under the board's rules. Run `"$openspec" validate observation-export --type change --strict` to check the change files. Follow the project's review and archive process. Merge, release, publication and deployment require authorization for those actions.

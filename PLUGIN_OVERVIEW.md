@@ -6,8 +6,10 @@ Give a BB project its own board or connect several checkouts to a shared board. 
 
 ## Follow a specification
 
+Review the proposed change with your coordinator. Once you approve the plan, the coordinator links its steps to existing Backlog.md cards and creates the missing tasks with acceptance criteria. You can authorize agents to implement independent tasks in parallel.
+
 In the OpenSpec view, open a proposal, design or task list alongside the related requirements. Switch between active changes, archived changes and current specifications. The interface is available in English and Russian.
 
 ## Installation
 
-Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.1/README.md#1-install-the-plugin)
+Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.2/README.md#1-install-the-plugin)

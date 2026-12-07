@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.1.1
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.1.2
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.1.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.1.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.1.2 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.1.2.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -109,12 +109,21 @@ An OpenSpec **specification** describes the current requirements for a capabilit
    "$openspec" status --change observation-export
    ```
 
-   Use the status output to see which documents are ready to write. Ask your project agent to draft the proposal and task list for the change, or write them yourself using the project's schema. Once those documents are saved, they appear in BB.
+   Ask the coordinator to inspect the existing export code and requirements, then draft the change and its numbered steps. In **OpenSpec**, open the proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
 
-2. **Read the proposal and steps.** In **OpenSpec**, choose **List** to browse groups or **Map** to see the selected group's documents. Open the proposal for the reason behind the work and `tasks.md` for the steps. Related specifications match by capability folder name. Current requirements live in `openspec/specs/` and active changes in `openspec/changes/`. Dates shown for archived changes come from folder names under `openspec/changes/archive/`.
-3. **Link a task.** When creating a card with the CLI, add `--ref openspec/changes/observation-export/tasks.md` once the file exists. Record the relevant step number in the description or acceptance criteria. Boards with a compatible adapter also offer **Create task from this file**.
-4. **Review the milestone.** Open **Milestones, documents and decisions > Milestones**. Choose **Task map** to see its goal, referenced OpenSpec files and linked tasks grouped by status. **Open milestone document** opens the full text.
-5. **Verify the result.** Check the acceptance criteria, record the outcome on the card and mark the verified step in `tasks.md`. Follow the project's review and archive process.
+   Saved documents appear in BB. Current requirements live in `openspec/specs/` and active changes in `openspec/changes/`. Related specifications match by capability folder name. Dates for archived changes come from folder names under `openspec/changes/archive/`.
+
+2. **Approve the work to plan.** For example, once you have reviewed the proposed export, tell the coordinator:
+
+   > I approve this version of observation-export. Create or update the Backlog cards for these steps. Show me which tasks are ready for implementation.
+
+3. **Turn approved steps into cards.** The coordinator checks existing milestones and cards, reuses matching work and creates what is missing through the board's CLI. For example, a milestone for sharing observations might contain a parent card for CSV export and two child cards for generating the file and downloading it. The first child's acceptance checklist could include “The CSV contains every observation from the selected night.” Record dependencies where one card needs another's result.
+
+   Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. Open **Milestones, documents and decisions > Milestones > Task map** to see its goal, referenced OpenSpec files and linked work grouped by status. Choose **Open milestone document** for the full text.
+
+4. **Assign ready work.** When you authorize implementation, the coordinator gives each executor its card, checkout, permitted changes and acceptance criteria. Independent tasks can run in parallel when delegation is authorized. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
+
+5. **Check the result.** The assignee checks the acceptance criteria. The designated card writer records the evidence or blocker. The coordinator checks the saved result before marking the verified steps in `tasks.md`, then reviews the combined result against the approved change and follows the project's review and archive process.
 
 ## Project colors and icons
 

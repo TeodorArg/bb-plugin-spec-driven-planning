@@ -243,9 +243,9 @@ export default async function plugin(bb:BbPluginApi){
   prepare:async input=>{const result=await (await operations(input.expectedRoot)).prepareArticle(input);signal();return result},
  });
  bb.cli.register({
-  name:'family-planning',
+  name:'spec-driven-planning',
   summary:'Read the planning board and run enabled project operations',
-  commands:[{name:'setup',summary:'Set up a connected board or connect a registered local BB project.',usage:setupUsage},{name:'task',summary:'List or read a task. A trusted adapter also supports writes.',usage:'bb family-planning task list|<ID>'}],
+  commands:[{name:'setup',summary:'Set up a connected board or connect a registered local BB project.',usage:setupUsage},{name:'task',summary:'List or read a task. A trusted adapter also supports writes.',usage:'bb spec-driven-planning task list|<ID>'}],
   async run(argv){
    try {
     if (argv[0] === 'setup') {

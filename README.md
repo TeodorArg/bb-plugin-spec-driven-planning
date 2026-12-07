@@ -11,13 +11,13 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-family-planning.git@v0.1.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.1.1
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
 
 ```sh
-bb family-planning setup --connect "/absolute/path/to/your/bb-project"
+bb spec-driven-planning setup --connect "/absolute/path/to/your/bb-project"
 ```
 
 A newly connected project gets its own board. If the project already uses a shared board, setup uses that board folder. To choose a shared layout before setup, [connect your projects](#2-connect-projects) first and then [set up each board](#3-set-up-a-board).
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.1.0 source archive](https://github.com/TeodorArg/bb-plugin-family-planning/archive/refs/tags/v0.1.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.1.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.1.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -52,10 +52,10 @@ The agent matches the names to BB projects, saves the connections and runs setup
 In **Setup**, check the **Board folder**, choose **Set up project** and wait for completion. From a terminal, you can run the same setup for the connected default board with one command.
 
 ```sh
-bb family-planning setup
+bb spec-driven-planning setup
 ```
 
-To choose another connected board, pass its absolute folder path, for example `bb family-planning setup "/path/to/observatory"`. Projects sharing that board use the same installation.
+To choose another connected board, pass its absolute folder path, for example `bb spec-driven-planning setup "/path/to/observatory"`. Projects sharing that board use the same installation.
 
 | What setup adds | Where to find it |
 | --- | --- |

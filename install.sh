@@ -14,4 +14,4 @@ node -e 'const [major,minor] = process.versions.node.split(".").map(Number); pro
 npm ci --include=dev
 npm run build
 bb plugin install "path:$(pwd -P)" --yes
-bb family-planning setup --connect "$project"
+bb spec-driven-planning setup --connect "$project"

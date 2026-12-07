@@ -1,6 +1,6 @@
 {
-  "name": "bb-plugin-family-planning",
-  "version": "0.1.0",
+  "name": "bb-plugin-spec-driven-planning",
+  "version": "0.1.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -45,7 +45,7 @@
   "author": "TeodorArg",
   "repository": {
     "type": "git",
-    "url": "https://github.com/TeodorArg/bb-plugin-family-planning.git"
+    "url": "https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git"
   },
   "scripts": {
     "build": "bb plugin build . && node scripts/normalize-sourcemap.mjs",

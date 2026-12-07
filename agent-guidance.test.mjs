@@ -12,6 +12,8 @@ test('installs project instructions once and preserves existing instructions', t
   assert.equal(hasAgentGuidance(root), false);
   assert.equal(installAgentGuidance(root), 'created');
   assert.equal(hasAgentGuidance(root), true);
+  const currentMarker = '<!-- bb-plugin-spec-driven-planning instructions -->';
+  assert.ok(readFileSync(file, 'utf8').includes(currentMarker));
 
   const existing = '# Team instructions\r\n\r\n## Backlog Kanban\r\nKeep the changelog current.';
   writeFileSync(file, existing);
@@ -21,6 +23,16 @@ test('installs project instructions once and preserves existing instructions', t
   writeFileSync(file, edited);
   assert.equal(installAgentGuidance(root), 'present');
   assert.equal(readFileSync(file, 'utf8'), edited);
+  const previous = edited.replace(currentMarker, '<!-- bb-plugin-previous-id instructions -->');
+  writeFileSync(file, previous);
+  assert.equal(hasAgentGuidance(root), true);
+  assert.equal(installAgentGuidance(root), 'present');
+  assert.equal(readFileSync(file, 'utf8'), previous);
+  const unrelated = '# Team instructions\n\n## Spec-Driven Planning\n\nFollow the team playbook.\n';
+  writeFileSync(file, unrelated);
+  assert.equal(hasAgentGuidance(root), false);
+  assert.equal(installAgentGuidance(root), 'appended');
+  assert.ok(readFileSync(file, 'utf8').startsWith(unrelated));
   rmSync(file);
 
   const other = path.join(root, 'owner.md');

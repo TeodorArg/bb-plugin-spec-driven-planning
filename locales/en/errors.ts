@@ -27,7 +27,7 @@ export const enErrors = {
   writeConfirm: "Backlog did not confirm the saved task.",
   uniqueProject: "Choose a folder registered exactly once as a local BB project source.",
   sharedBoardFolder: "This project uses a shared board. Run setup with its board folder.",
-  noSetupBoard: "Connect a local project with bb family-planning setup --connect /absolute/project/folder, or choose a project in the board settings.",
+  noSetupBoard: "Connect a local project with bb spec-driven-planning setup --connect /absolute/project/folder, or choose a project in the board settings.",
   selectSetupBoard: "Choose a connected board folder and pass its absolute path to setup.",
   trustedSetup: "This board uses its trusted project adapter.",
   setupComplete: "Project setup complete.",

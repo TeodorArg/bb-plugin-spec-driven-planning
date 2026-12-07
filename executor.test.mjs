@@ -19,12 +19,12 @@ test('coalesces concurrent requests and repairs missing task notes on retry afte
       return {ok: true};
     }
   };
-  const bb = {pluginId: 'family-planning', sdk: {
+  const bb = {pluginId: 'spec-driven-planning', sdk: {
     projects: {list: async () => [{id: 'proj_test', name: 'Renamed', sources: [{path: checkout, hostId: 'host_test'}]}]},
     environments: {list: async () => []},
     threads: {
       list: async ({originPluginId, archived}) => {
-        assert.equal(originPluginId, 'family-planning');
+        assert.equal(originPluginId, 'spec-driven-planning');
         return archived ? [] : threads.map(({id}) => ({id}));
       },
       experimental_listPluginMetadata: async ({threadIds}) => ({threads: threads.filter(t => threadIds.includes(t.id)).map(t => ({threadId: t.id, metadata: t.metadata}))}),

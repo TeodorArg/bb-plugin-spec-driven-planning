@@ -41,14 +41,22 @@ export function navigationAppearance(value:unknown):Partial<ProjectAppearance> {
  return result;
 }
 
+async function readNavigationRpc(fetcher:typeof fetch, plugin:string, method:string, timeout:number) {
+ const response=await fetcher(`/api/v1/plugins/${plugin}/rpc/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'null',signal:AbortSignal.timeout(timeout)});
+ if (!response.ok) return null;
+ const body=await response.json(); return body?.ok===true ? body.result : null;
+}
+
+export async function loadNavigationAppearance(projectId:string, fetcher:typeof fetch=fetch):Promise<Partial<ProjectAppearance> | null> {
+ try {
+  const styles=await readNavigationRpc(fetcher,'threadpalette','appearance.list',5000);
+  return styles ? navigationAppearance(styles[projectId]) : null;
+ } catch { return null; }
+}
+
 export async function loadNavigation(fetcher:typeof fetch=fetch):Promise<{id:string;name:string;projectId:string;appearance:Partial<ProjectAppearance>}[]> {
  try {
-  const read=async (plugin:string, method:string, timeout:number) => {
-   const response=await fetcher(`/api/v1/plugins/${plugin}/rpc/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'null',signal:AbortSignal.timeout(timeout)});
-   if (!response.ok) return null;
-   const body=await response.json(); return body?.ok===true ? body.result : null;
-  };
-  const [data,styles]=await Promise.all([read('spec-driven-planning','sources_list',5000),read('threadpalette','appearance.list',1500).catch(()=>null)]);
+  const [data,styles]=await Promise.all([readNavigationRpc(fetcher,'spec-driven-planning','sources_list',5000),readNavigationRpc(fetcher,'threadpalette','appearance.list',1500).catch(()=>null)]);
   return navigationEntries(data).map(entry=>({...entry,appearance:navigationAppearance(styles?.[entry.projectId])}));
  } catch { return []; }
 }

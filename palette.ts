@@ -53,7 +53,7 @@ export async function readProjectAppearances(
     const checkout = moduleRepositories?.[module] ? path.resolve(root, '..', repository) : rootModules.has(module) ? root : null;
     const match = matchBoardProject(projects, repository, checkout, hostId);
     const result: ProjectAppearance = match
-      ? { ...styles[match.id], name: displayName(match.name), projectId: match.id }
+      ? { ...styles[match.id], name: match.name, projectId: match.id }
       : { name: displayName(repository) };
     return [module, result];
   }));

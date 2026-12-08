@@ -15,12 +15,23 @@ test('project identities follow registered source paths and current palette sett
     return call.outputSchema.parse(saved);
   }}};
   const read = () => readProjectAppearances(sdk, root, [], {CT:'content', APP:'unknown-module'}, 'local');
-  assert.deepEqual((await read()).CT, {name:'Content Studio', projectId:'proj_1', ...saved.proj_1});
+  assert.deepEqual((await read()).CT, {name:'content-studio', projectId:'proj_1', ...saved.proj_1});
   saved = {proj_1:{icon:'Code',iconColor:'#123456'}};
   assert.equal((await read()).CT.icon, 'Code');
   saved = {proj_1:{icon:'https://bad.invalid/image.svg',nameColor:'url(https://bad.invalid)'}};
-  assert.deepEqual((await read()).CT, {name:'Content Studio', projectId:'proj_1'});
+  assert.deepEqual((await read()).CT, {name:'content-studio', projectId:'proj_1'});
   assert.equal((await read()).APP.name, 'Unknown Module');
+});
+
+test('board refresh follows project renames and appearance resets without changing the card module', async () => {
+  const registered = {id:'proj_1',name:'article-workshop',sources:[{hostId:'local',path:'/work/content'}]};
+  let saved = {proj_1:{emoji:'✍️',nameColor:'#aa8822',iconColor:'#123456',bold:true}};
+  const sdk = {projects:{list:async()=>[registered]},plugins:{callRpc:async call=>call.outputSchema.parse(saved)}};
+  const read = () => readProjectAppearances(sdk, root, [], {TXT:'content'}, 'local');
+  assert.deepEqual((await read()).TXT,{name:'article-workshop',projectId:'proj_1',...saved.proj_1});
+  registered.name = 'Editorial team';
+  saved = {proj_1:{}};
+  assert.deepEqual(await read(),{TXT:{name:'Editorial team',projectId:'proj_1'}});
 });
 
 test('portable board works without ThreadPalette; ambiguous projects never inherit styling', async () => {

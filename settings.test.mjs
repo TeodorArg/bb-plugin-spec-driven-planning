@@ -67,3 +67,17 @@ test('migrates the original source map once, localizes native settings, and keep
   assert.equal((await english.get()).additionalSources,'');
   assert.equal((await english.get()).projectOperations,true);
 });
+
+test('navigation choices persist and reload only after active setup or source writes finish',async()=>{
+ const storage=new Map([['projectConnections',''],['settingsLabelsRussian',false]]);
+ const bb=host({},storage);
+ let busy=true;
+ const settings=await defineBoardSettings(bb.api,()=>!busy);
+ await settings.experimental_set({additionalSources:'src_a',navigationSources:['src_a']});
+ await tick(10);
+ assert.deepEqual((await settings.get()).navigationSources,['src_a']);
+ assert.equal(bb.reloads(),0);
+ busy=false;settings.refreshIfNeeded();await tick(10);
+ assert.equal(bb.reloads(),1);
+ bb.stop();
+});

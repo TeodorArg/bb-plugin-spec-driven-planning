@@ -6,6 +6,7 @@ import { host as ru } from './locales/ru/host.ts';
 
 const connectionsKey = 'projectConnections';
 const labelsKey = 'settingsLabelsRussian';
+const navigationKey = 'navigationSources';
 
 export async function defineBoardSettings(bb: BbPluginApi, canReload = () => true) {
   // BB fixes native field labels when the plugin loads. Remember the language for
@@ -65,15 +66,18 @@ export async function defineBoardSettings(bb: BbPluginApi, canReload = () => tru
     text: () => currentLocale ? ru : en,
     refreshIfNeeded,
     async get() {
-      const [settings, locale, additionalSources] = await Promise.all([
-        native.get(), language.get(), bb.storage.kv.get<string>(connectionsKey),
+      const [settings, locale, additionalSources, navigationSources] = await Promise.all([
+        native.get(), language.get(), bb.storage.kv.get<string>(connectionsKey), bb.storage.kv.get<string[]>(navigationKey),
       ]);
-      return {...settings,...locale,additionalSources:additionalSources ?? ''};
+      return {...settings,...locale,additionalSources:additionalSources ?? '',navigationSources:navigationSources ?? []};
     },
-    async experimental_set({additionalSources}:{additionalSources:string}) {
+    async experimental_set({additionalSources,navigationSources}:{additionalSources:string;navigationSources?:string[]}) {
+      const previousNavigation=await bb.storage.kv.get<string[]>(navigationKey) ?? [];
       await bb.storage.kv.set(connectionsKey,additionalSources);
+      if (navigationSources) await bb.storage.kv.set(navigationKey,navigationSources);
       bb.realtime.publish('sources-changed',{});
       bb.realtime.publish('planning-changed',{});
+      if (navigationSources && JSON.stringify(previousNavigation)!==JSON.stringify(navigationSources)) refreshLabels();
     },
   };
 }

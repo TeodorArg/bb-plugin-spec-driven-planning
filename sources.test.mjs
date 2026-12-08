@@ -41,3 +41,20 @@ test('source errors follow the chosen language without changing project identiti
   await assert.rejects(resolveRoot('/boards/b'),/Этот каталог не подключён/);
   assert.equal((await handlers.sources_list()).projects[0].root,'/boards/a');
 });
+
+test('navigation pins select own boards and scoped reads reject neighbors and live reassignment',async()=>{
+ const {handlers,resolveRoot}=fixture('/boards/a');
+ let catalog=await handlers.sources_list();
+ assert.equal(catalog.projects[0].name,'project-a');
+ catalog=await handlers.sources_set({expectedRevision:catalog.revision,connections:[{sourceId:'src_b',boardSourceId:null}],navigationSources:['src_a','src_b']});
+ assert.deepEqual(catalog.navigationSources,['src_a','src_b']);
+ assert.equal(await resolveRoot('/boards/b','src_b'),'/boards/b');
+ await assert.rejects(resolveRoot('/boards/a','src_b'));
+ await assert.rejects(resolveRoot('/boards/b','src_a'));
+ await assert.rejects(resolveRoot('/boards/a','src_missing'));
+ await assert.rejects(handlers.sources_set({expectedRevision:catalog.revision,connections:[{sourceId:'src_b',boardSourceId:'@primary'}],navigationSources:['src_b']}));
+ catalog=await handlers.sources_set({expectedRevision:catalog.revision,connections:[{sourceId:'src_b',boardSourceId:'@primary'}]});
+ assert.deepEqual(catalog.navigationSources,['src_a']);
+ assert.equal(await resolveRoot('/boards/b','src_a'),'/boards/a');
+ await assert.rejects(resolveRoot('/boards/b','src_b'));
+});

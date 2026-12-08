@@ -4,15 +4,15 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { BbPluginApi } from '@get-bb/plugin-sdk';
 import { z } from 'zod';
-import { displayName } from './palette.ts';
+import { groupChoices } from './board-navigation.ts';
 
 const sourceId = z.string().regex(/^src_[a-zA-Z0-9_-]+$/);
 const connection = z.object({sourceId, boardSourceId: z.union([sourceId, z.literal('@primary'), z.null()])});
 const source = z.object({id:z.string(), projectId:z.string(), name:z.string(), root:z.string(), primary:z.boolean()});
 const catalog = z.object({
-  primaryRoot:z.string(), projects:z.array(source), connections:z.array(connection), revision:z.string(),
+  primaryRoot:z.string(), projects:z.array(source), connections:z.array(connection), navigationSources:z.array(sourceId), revision:z.string(),
 });
-const change = z.object({connections:z.array(connection), expectedRevision:z.string()});
+const change = z.object({connections:z.array(connection), navigationSources:z.array(sourceId).optional(), expectedRevision:z.string()});
 export type SourceCatalog = z.infer<typeof catalog>;
 export type SourceConnection = z.infer<typeof connection>;
 export const sourceRpc = {
@@ -21,8 +21,8 @@ export const sourceRpc = {
 };
 
 type Settings = {
-  get():Promise<{planningRoot:string;additionalSources:string;showRussian?:boolean}>;
-  experimental_set(values:{additionalSources:string}):Promise<unknown>;
+  get():Promise<{planningRoot:string;additionalSources:string;navigationSources?:string[];showRussian?:boolean}>;
+  experimental_set(values:{additionalSources:string;navigationSources?:string[]}):Promise<unknown>;
 };
 
 function localRoot(raw: string) {
@@ -58,11 +58,12 @@ export function createSourceAccess(sdk:BbPluginApi['sdk'], settings:Settings) {
     const projects = registered.flatMap(project => project.sources.flatMap(source => {
       if (!system.primaryHostId || source.hostId !== system.primaryHostId || source.type !== 'local_path') return [];
       const root = localRoot(source.path);
-      return root ? [{id:source.id,projectId:project.id,name:displayName(project.name),root,primary:root===primaryRoot}] : [];
+      return root ? [{id:source.id,projectId:project.id,name:project.name,root,primary:root===primaryRoot}] : [];
     })).sort((a,b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const connections = parseConnections(values.additionalSources,values.showRussian);
-    const revision = createHash('sha256').update(JSON.stringify([primaryRoot,projects,connections])).digest('hex');
-    return {primaryRoot,projects,connections,revision};
+    const navigationSources=z.array(sourceId).parse(values.navigationSources ?? []);
+    const revision = createHash('sha256').update(JSON.stringify([primaryRoot,projects,connections,navigationSources])).digest('hex');
+    return {primaryRoot,projects,connections,navigationSources,revision};
   }
 
   let saving = false;
@@ -83,12 +84,21 @@ export function createSourceAccess(sdk:BbPluginApi['sdk'], settings:Settings) {
         boardRoot(next,entry,values.showRussian);
       }
       const additionalSources = next.connections.map(c => [c.sourceId,c.boardSourceId].filter(Boolean).join(' ')).join('\n');
-      await settings.experimental_set({additionalSources});
+      const navigationSources=[...new Set(input.navigationSources ?? previous.navigationSources)].filter(id=>
+        next.projects.some(project=>project.id===id && (project.root===next.primaryRoot || next.connections.some(connection=>connection.sourceId===id && !connection.boardSourceId))));
+      if (input.navigationSources?.some(id=>!navigationSources.includes(id))) throw Error(copy.chooseBoard);
+      await settings.experimental_set({additionalSources,navigationSources});
       return await list(await settings.get());
     } finally { saving=false; }
   }
-  async function resolveRoot(requested?:string) {
+  async function resolveRoot(requested?:string, scopeSourceId?:string) {
     const values = await settings.get();
+    if (scopeSourceId) {
+      const data=await list(values);
+      const group=groupChoices(data,scopeSourceId);
+      if (!group.length || requested && !group.some(project=>project.root===requested)) throw Error(errorMessages(values.showRussian).unconnected);
+      return group[0].root;
+    }
     const primary = localRoot(values.planningRoot);
     if (primary && (!requested || requested === primary || requested === values.planningRoot)) return primary;
     if (!requested && !values.additionalSources.trim()) return '';

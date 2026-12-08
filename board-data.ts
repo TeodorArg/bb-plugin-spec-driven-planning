@@ -7,7 +7,7 @@ import type { SetupStatus } from './project-setup';
 type Snapshot = { setup: SetupStatus | null; board: any; error: string; workspaceKey: string };
 type CachedBoard = {root: string; revision: string; board: any};
 
-export function useBoardData(sourceRoot: string) {
+export function useBoardData(sourceRoot: string, scopeSourceId?:string) {
  const t = useBoardCopy();
  const rpc = useRpc<typeof rpcContract>();
  const connection = useRealtimeConnectionState();
@@ -24,12 +24,13 @@ export function useBoardData(sourceRoot: string) {
     requested.current = false;
     let setup: SetupStatus | null = null;
     try {
-     setup = await rpc.call('setup_status', sourceRoot ? {root:sourceRoot} : null);
+     setup = await rpc.call('setup_status', sourceRoot ? {root:sourceRoot,...(scopeSourceId ? {scopeSourceId} : {})} : null);
      let board = null;
      if (setup?.backlogReady) {
       const prior = cache.current?.root === setup.root ? cache.current : null;
       const result = await rpc.call('board_refresh', {
        ...(sourceRoot ? {root:sourceRoot} : {}),
+       ...(scopeSourceId ? {scopeSourceId} : {}),
        ...(prior ? {knownRevision:prior.revision} : {}),
       });
       board = result.board ?? (result.unchanged && prior && result.revision === prior.revision ? prior.board : null);
@@ -49,7 +50,7 @@ export function useBoardData(sourceRoot: string) {
   };
   active.current = refresh().finally(() => { active.current = null; });
   return active.current;
- }, [rpc, sourceRoot, t]);
+ }, [rpc, sourceRoot, scopeSourceId, t]);
 
  const interval = snapshot.setup?.running ? 1500 : 10000;
  useEffect(() => {

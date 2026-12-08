@@ -26,10 +26,10 @@ export function ProjectBadge({projects, project}: {projects: ProjectMap; project
  const appearance = projects[project];
  const icon = appearance?.icon || 'Folder';
  return <span className="tag project-badge">
-  <span className="project-symbol" aria-hidden="true" style={{color: appearance?.iconColor}}>
+  <span className="project-symbol" aria-hidden="true" style={{color: appearance?.emoji ? undefined : appearance?.iconColor}}>
    {appearance?.emoji || <ProjectIcon name={icon} />}
   </span>
-  <span style={{color: appearance?.nameColor, fontWeight: appearance?.bold ? 700 : undefined}}>
+  <span style={{color: appearance?.nameColor, fontWeight: appearance?.bold ? 800 : 400}}>
    {projectName(projects, project)}
   </span>
  </span>;

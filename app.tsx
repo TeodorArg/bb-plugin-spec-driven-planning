@@ -4,7 +4,7 @@ import { SpecExplorer } from './spec-explorer';
 import { MilestoneExplorer } from './milestone-explorer';
 import { BoardLanguage, useBoardCopy, useBoardLocale } from './locales/board';
 import { useEffect, useRef, useState } from 'react';
-import { definePluginApp, useSettings, useRpc, useBbNavigate, Markdown, experimental_FileLink as FileLink } from '@get-bb/plugin-sdk/app';
+import { definePluginApp, useSettings, useRpc, useRealtime, useBbNavigate, Markdown, experimental_FileLink as FileLink, experimental_Icon as Icon } from '@get-bb/plugin-sdk/app';
 import type { rpcContract } from './server';
 import './app.css';
 import { BoardSettings } from './settings-panel';
@@ -12,30 +12,47 @@ import { SourcePicker } from './SourcePicker';
 import { ProjectSetup } from './project-setup';
 import { useBoardData } from './board-data';
 import { ProjectBadge, projectName, type ProjectMap } from './project-badge';
+import { groupChoices, loadNavigation } from './board-navigation';
+import { projectText } from './locales/projects';
+import type { SourceCatalog } from './sources';
 
 import { Kanban, Overview, Status, Tags, TaskTable, type Task } from './views';
 
 import { TaskEditor, type Draft } from './task-editor';
 type RecordDraft = { path: string; revision: string; raw: string; operationId: string };
 
-function Board() {
+function Board({initialSourceRoot='',scopeId}:{initialSourceRoot?:string;scopeId?:string}) {
  const language = useSettings().values?.showRussian === true ? 'ru' : 'en';
- const [selection, setSelection] = useState<{sourceRoot: string; focus?: ProjectFocus}>({sourceRoot:''});
+ const [selection, setSelection] = useState<{sourceRoot: string; focus?: ProjectFocus}>({sourceRoot:initialSourceRoot});
  const select = (sourceRoot: string, focus?: ProjectFocus) => {
   setSelection(last => last.sourceRoot === sourceRoot && last.focus?.projectId === focus?.projectId && last.focus?.name === focus?.name ? last : {sourceRoot, focus});
  };
- return <BoardLanguage.Provider value={language}><ProjectBoard key={selection.sourceRoot} {...selection} onSelect={select} /></BoardLanguage.Provider>;
+ return <BoardLanguage.Provider value={language}><ProjectBoard key={selection.sourceRoot} {...selection} scopeId={scopeId} onSelect={select} /></BoardLanguage.Provider>;
+}
+
+function ScopedBoard({sourceId}:{sourceId:string}) {
+ const rpc=useRpc<typeof rpcContract>();
+ const navigate=useBbNavigate();
+ const text=projectText(useSettings().values?.showRussian===true);
+ const [data,setData]=useState<SourceCatalog | null>(null);
+ const [error,setError]=useState('');
+ async function refresh() { try { setData(await rpc.call('sources_list')); setError(''); } catch(e) { setError(String(e)); } }
+ useEffect(()=>{ void refresh(); const timer=setInterval(()=>void refresh(),10000); return ()=>clearInterval(timer); },[rpc]);
+ useRealtime('sources-changed',()=>void refresh());
+ const parent=data && groupChoices(data,sourceId)[0];
+ if (!data || !parent) return <section className="sdp"><p role={error || data ? 'alert' : 'status'}>{error || (data ? text.unavailableBoard : text.loadingBoard)}</p><button onClick={()=>navigate.experimental_toSettings()}>{text.settings}</button></section>;
+ return <Board key={parent.root} initialSourceRoot={parent.root} scopeId={sourceId}/>;
 }
 
 type ProjectFocus = {projectId:string; name:string};
-type SourceSelection = {sourceRoot: string; focus?: ProjectFocus; onSelect: (root: string, focus?: ProjectFocus) => void};
+type SourceSelection = {sourceRoot: string; scopeId?:string; focus?: ProjectFocus; onSelect: (root: string, focus?: ProjectFocus) => void};
 
-function ProjectBoard({sourceRoot, focus, onSelect}: SourceSelection) {
- const state = useBoardData(sourceRoot);
- return <BoardWorkspace key={state.workspaceKey} sourceRoot={sourceRoot} focus={focus} onSelect={onSelect} {...state} />;
+function ProjectBoard({sourceRoot, scopeId, focus, onSelect}: SourceSelection) {
+ const state = useBoardData(sourceRoot,scopeId);
+ return <BoardWorkspace key={state.workspaceKey} sourceRoot={sourceRoot} scopeId={scopeId} focus={focus} onSelect={onSelect} {...state} />;
 }
 
-function BoardWorkspace({board, setup, connection, reload, error: loadError, sourceRoot, focus, onSelect}: ReturnType<typeof useBoardData> & SourceSelection) {
+function BoardWorkspace({board, setup, connection, reload, error: loadError, sourceRoot, scopeId, focus, onSelect}: ReturnType<typeof useBoardData> & SourceSelection) {
  const t = useBoardCopy();
  const locale = useBoardLocale();
  const rpc = useRpc<typeof rpcContract>(), navigate = useBbNavigate();
@@ -158,8 +175,8 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const documentContext = (relative: string) => board?.environmentId && documentThread ? {threadId:documentThread.id,rootPath:board.root,target:{kind:'workspace' as const,environmentId:board.environmentId,path:relative}} : undefined;
  const sourceLink = (relative: string) => board?.environmentId ? <FileLink target={{kind:'workspace',environmentId:board.environmentId,path:relative}}>{t.openFile}</FileLink> : null;
  return <div className="sdp" lang={locale} data-bb-plugin="spec-driven-planning" data-bb-plugin-root="spec-driven-planning">
-  <header><div><h1>Spec-Driven Planning</h1><p className="subtitle">{t.subtitle}{board && !canWrite && !board.portableWrites && t.readOnly}</p></div><div className="sync" role="status" data-connected={!!board && connection === 'connected' && !loadError}>{!!board && connection === 'connected' && !loadError ? t.connected : board ? t.lastUpdated : t.waiting}<small>{board?.confirmedAt && new Date(board.confirmedAt).toLocaleString(locale)}</small></div></header>
-  <SourcePicker showRussian={locale === 'ru'} selected={sourceRoot} onSelect={(root, project) => { if (leaveDraft()) onSelect(root, project); }} canChange={leaveDraft} />
+  <header><div><h1>Spec-Driven Planning</h1>{board?.boardAppearance && <ProjectBadge projects={{board:board.boardAppearance}} project="board"/>}<p className="subtitle">{t.subtitle}{board && !canWrite && !board.portableWrites && t.readOnly}</p></div><div className="sync" role="status" data-connected={!!board && connection === 'connected' && !loadError}>{!!board && connection === 'connected' && !loadError ? t.connected : board ? t.lastUpdated : t.waiting}<small>{board?.confirmedAt && new Date(board.confirmedAt).toLocaleString(locale)}</small></div></header>
+  <SourcePicker showRussian={locale === 'ru'} scopeId={scopeId} appearances={{...projects,...(board?.boardAppearance ? {board:board.boardAppearance} : {})}} selected={sourceRoot} onSelect={(root, project) => { if (leaveDraft()) onSelect(root, project); }} canChange={leaveDraft} />
   {board && <nav aria-label={t.views}>{[['board', t.board], ['table', t.table], ['overview', t.overview], ['openspec', 'OpenSpec'], ['records', t.records], ['setup', t.setup]].map(([key, label]) => <button className={view === key ? 'chosen' : ''} aria-current={view === key ? 'page' : undefined} key={key} onClick={() => { if (leaveDraft()) { setView(key); setRecord(null); } }}>{label}</button>)}</nav>}
   {(error || loadError) && <div role="alert" className="error">{error || loadError}{loadError && <small>{t.reconnecting}</small>}</div>}
   {((!board && loadError && (draft || recordDraft)) || (board && draft && !task)) && <div className="editor">
@@ -223,7 +240,13 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  </>}
  </div>;
 }
+const navigation=await loadNavigation();
 export default definePluginApp(app => {
- app.slots.navPanel({id:'board',title:'Spec-Driven Planning',icon:'ListTodo',path:'board',component:Board});
+ app.slots.navPanel({id:'board',title:'Spec-Driven Planning',icon:'ListTodo',path:'board',component:()=> <Board/>});
+ for (const entry of navigation) {
+  const icon=`spec-driven-planning-${entry.id}`;
+  app.experimental_icons.register({name:icon,component:({className})=><span className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:entry.appearance.iconColor}} aria-hidden="true">{entry.appearance.emoji || <Icon name={entry.appearance.icon || 'ListTodo'} className={className}/>}</span>});
+  app.slots.navPanel({id:`board-${entry.id}`,title:entry.name,icon,path:`project-${entry.id}`,component:()=> <ScopedBoard sourceId={entry.id}/>});
+ }
  app.slots.settingsSection({id:'board-settings',component:BoardSettings});
 });

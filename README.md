@@ -47,6 +47,14 @@ The agent matches the names to BB projects, saves the connections and runs setup
 3. Choose **Save connections**. Switch between projects with **View project**. A project using a shared board shows the cards assigned to it. Existing files stay in their original folders.
 4. For each new board folder, [set up the tools](#3-set-up-a-board). If you also want the board to use the project colors and icons from your sidebar, [connect ThreadPalette](#project-colors-and-icons).
 
+### Project navigation shortcuts
+
+In the plugin settings, open **Project navigation shortcuts**, select the own boards you want in the sidebar, then choose **Save connections**. Saving refreshes the plugin's navigation entries. Use BB's **Customize navigation** to show, hide or reorder them.
+
+Each shortcut opens one parent board. **View project** lists that parent and only the connected projects sharing its board. A neighboring independent board has its own shortcut. The full connection editor stays in the plugin settings; **Configure projects** on a project page opens settings.
+
+Project names and route identity come from the registered BB checkout. The board heading, selected-project badge, Kanban cards, table and task details use ThreadPalette's current names and appearance on the next successful board refresh. Navigation labels and icons are read when the plugin loads; reload the plugin after renaming a project or changing its navigation icon. Task files keep their project identity and do not store a second copy of the appearance settings.
+
 ## 3. Set up a board
 
 In **Setup**, check the **Board folder**, choose **Set up project** and wait for completion. From a terminal, you can run the same setup for the connected default board with one command.

@@ -14,7 +14,8 @@ import { setupCommandTarget, setupUsage } from './setup-command';
 import { errorMessages } from './locales/errors';
 import { conditionalBoard } from './board-refresh';
 import { formatTaskOutput, linkedThreads } from './board-context';
-const rootSelection = z.object({root:z.string()}).nullable();
+const scopeSourceId=z.string().regex(/^src_[a-zA-Z0-9_-]+$/).optional();
+const rootSelection = z.object({root:z.string(),scopeSourceId}).nullable();
 const expectedRoot = z.string().optional();
 const edit=z.object({kind:z.enum(['field','section']),key:z.string().max(100),before:z.union([z.string(),z.number(),z.boolean(),z.null(),z.array(z.string())]),value:z.union([z.string(),z.number(),z.boolean(),z.null(),z.array(z.string())])});
 const taskInput=z.object({expectedRoot,id:z.string(),module:z.string().min(1),checkout:z.string().optional(),criteria:z.string().optional(),scope:z.string().optional(),writer:z.string().optional()});
@@ -23,7 +24,7 @@ export const rpcContract=defineRpcContract({
  portable_create:{input:portableCreateInput,output:z.any()},
  portable_update:{input:portableUpdateInput,output:z.any()},
  board:{input:rootSelection,output:z.any()},
- board_refresh:{input:z.object({root:z.string().optional(),knownRevision:z.string().optional()}),output:z.any()},
+ board_refresh:{input:z.object({root:z.string().optional(),scopeSourceId,knownRevision:z.string().optional()}),output:z.any()},
  setup_status:{input:rootSelection,output:z.any()},
  setup_install:{input:z.object({root:z.string().min(1)}),output:z.any()},
  update:{input:z.object({expectedRoot,id:z.string(),revision:z.string(),edits:z.array(edit).min(1),actor:z.string().min(1),operationId:z.string().min(1)}),output:z.any()},
@@ -59,8 +60,9 @@ async function connect(root: string, projectOperations: boolean, resource: (name
 export default async function plugin(bb:BbPluginApi){
  const signal=()=>bb.realtime.publish('planning-changed',{});
  const stateDir=bb.storage.experimental_directory();
+ let sourceWrites=0;
  const onboarding = createOnboarding(()=>resource('setup/install.sh'),()=>{signal();settings.refreshIfNeeded();},stateDir);
- const settings = await defineBoardSettings(bb,()=>!onboarding.isRunning());
+ const settings = await defineBoardSettings(bb,()=>!onboarding.isRunning() && sourceWrites===0);
  const watchers: fs.FSWatcher[] = [];
  let selected: ReturnType<typeof connect>;
  type Adapter = Awaited<ReturnType<typeof openAdapter>>;
@@ -128,8 +130,8 @@ export default async function plugin(bb:BbPluginApi){
  const spawnExecutor = createExecutor(bb);
 
 
- async function resolveSelection(requested?:string) {
-  const root = await sources.resolveRoot(requested);
+ async function resolveSelection(requested?:string, scopeSourceId?:string) {
+  const root = await sources.resolveRoot(requested,scopeSourceId);
   const current = await settings.get();
   const primary = current.planningRoot && fs.existsSync(current.planningRoot)
    ? fs.realpathSync(current.planningRoot) : '';
@@ -162,8 +164,8 @@ export default async function plugin(bb:BbPluginApi){
   if (!root || trusted || root !== expected) throw Error(settings.text().sourceChanged);
   return {root,showRussian};
  }
- async function loadBoard(requested?:string) {
-   const {root,trusted,showRussian}=await resolveSelection(requested);
+ async function loadBoard(requested?:string, scopeSourceId?:string) {
+   const {root,trusted,showRussian}=await resolveSelection(requested,scopeSourceId);
    if (!root) throw Error(settings.text().chooseProject);
    const api=trusted ? await operations(root) : null;
    const board=api ? await api.readBoard() : readPortableBoard(root,showRussian);
@@ -173,15 +175,17 @@ export default async function plugin(bb:BbPluginApi){
    const environments=await bb.sdk.environments.list({path:root,limit:100});
    const environment=environments.find(e=>e.path===root);
    const portableProjects:string[] = !api ? board.catalog?.projects ?? [] : [];
-   const [projects,threads,portableWrites]=await Promise.all([
+   const boardKey=path.basename(root);
+   const [projects,threads,portableWrites,boardStyle]=await Promise.all([
     readProjectAppearances(bb.sdk,root,board.tasks,api?.MODULES,environment?.hostId,portableProjects),
     api ? linkedThreads(bb.sdk,board.tasks,environment?.id) : [],
     !api && portableWriteAccess(root,stateDir),
+    readProjectAppearances(bb.sdk,root,[],{[boardKey]:boardKey},environment?.hostId),
    ]);
    const repositories:Record<string,string> = api?.MODULES ?? {};
    const projectModules=api ? Object.keys(repositories) : portableProjects;
    const defaultModule=projectModules.find(key=>repositories[key]===path.basename(root)) ?? projectModules[0] ?? '';
-   return {...board,projects,threads,root,projectModules,defaultModule,portableWrites,projectOperations:Boolean(api),environmentId:environment?.id??null,hostId:environment?.hostId??null};
+   return {...board,projects,boardAppearance:boardStyle[boardKey],threads,root,projectModules,defaultModule,portableWrites,projectOperations:Boolean(api),environmentId:environment?.id??null,hostId:environment?.hostId??null};
   }
  async function installBoard(requested:string) {
    const {root,trusted,showRussian}=await resolveSelection(requested);
@@ -198,6 +202,11 @@ export default async function plugin(bb:BbPluginApi){
  }
  bb.rpc.register(rpcContract,{
   ...sources.handlers,
+  sources_set:async input=>{
+   sourceWrites++;
+   try { return await sources.handlers.sources_set(input); }
+   finally { sourceWrites--; settings.refreshIfNeeded(); }
+  },
   portable_create:async input=>{
    const {root,showRussian}=await portableRoot(input.expectedRoot);
    const result=await portableCreate(root,input,stateDir,showRussian);
@@ -209,12 +218,12 @@ export default async function plugin(bb:BbPluginApi){
    signal(); return result;
   },
   setup_status:async input=>{
-   const {root,trusted,showRussian}=await resolveSelection(input?.root);
+   const {root,trusted,showRussian}=await resolveSelection(input?.root,input?.scopeSourceId);
    return onboarding.status(root,trusted,showRussian);
   },
   setup_install:input=>installBoard(input.root),
-  board:input=>loadBoard(input?.root),
-  board_refresh:async input=>conditionalBoard(await loadBoard(input.root),input.knownRevision),
+  board:input=>loadBoard(input?.root,input?.scopeSourceId),
+  board_refresh:async input=>conditionalBoard(await loadBoard(input.root,input.scopeSourceId),input.knownRevision),
   update:async input=>{
    const api=await operations(input.expectedRoot);
    const result=await api.updateTask({...input,source:'bb'});

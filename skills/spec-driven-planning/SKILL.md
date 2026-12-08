@@ -58,6 +58,12 @@ Speak the user's language. Each board has a folder for its tasks and specificati
 
 BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.3/README.md#project-colors-and-icons).
 
+### Project navigation shortcuts
+
+When the owner requests separate navigation entries, read `sources_list` and select only connected own-board source IDs, including the registered primary source when requested. Pass their full intended list as `navigationSources` together with the current `connections` and `expectedRevision` to `sources_set`. Preserve existing entries outside the requested change. Saving a changed list reloads the plugin's navigation registrations. Use BB's supported UI preferences or Customize navigation for visibility and order.
+
+Each project entry reads its parent board and limits View project to that parent and its connected children. Keep global connection management in plugin settings. A missing, disconnected or reassigned source must not fall back to another parent. Board badges refresh from ThreadPalette with the board; navigation names and icons refresh when the plugin reloads.
+
 ## Work with a connected board
 
 Read the board and execution checkout instructions. Their ownership, task ID, write and verification rules take precedence throughout this workflow. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb spec-driven-planning task TASK-ID --plain`.

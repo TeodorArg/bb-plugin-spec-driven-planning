@@ -4,7 +4,7 @@ import { SpecExplorer } from './spec-explorer';
 import { MilestoneExplorer } from './milestone-explorer';
 import { BoardLanguage, useBoardCopy, useBoardLocale } from './locales/board';
 import { useEffect, useRef, useState } from 'react';
-import { definePluginApp, useSettings, useRpc, useRealtime, useBbNavigate, Markdown, experimental_FileLink as FileLink, experimental_Icon as Icon } from '@get-bb/plugin-sdk/app';
+import { definePluginApp, useSettings, useRpc, useRealtime, useBbNavigate, Markdown, experimental_FileLink as FileLink, experimental_Icon as Icon, experimental_useSidebarNavigation } from '@get-bb/plugin-sdk/app';
 import type { rpcContract } from './server';
 import './app.css';
 import { BoardSettings } from './settings-panel';
@@ -15,6 +15,8 @@ import { ProjectBadge, projectName, type ProjectMap } from './project-badge';
 import { groupChoices, loadNavigation } from './board-navigation';
 import { projectText } from './locales/projects';
 import type { SourceCatalog } from './sources';
+import { mountPlanningRailStyle, planningRailOrder } from './planning-rail';
+import type { ProjectAppearance } from './palette';
 
 import { Kanban, Overview, Status, Tags, TaskTable, type Task } from './views';
 
@@ -240,12 +242,27 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  </>}
  </div>;
 }
+function PlanningNavigationIcon({className,entryId,appearance={}}:{className?:string;entryId:string;appearance?:Partial<ProjectAppearance>}) {
+ const {items,actions}=experimental_useSidebarNavigation();
+ useEffect(()=>{
+  const first=items.find(item=>item.isVisible && (item.id==='spec-driven-planning/board' || item.id.startsWith('spec-driven-planning/board-src_')));
+  if (first?.id!==entryId) return;
+  const current=items.map(item=>item.id);
+  const next=planningRailOrder(current,navigation.map(entry=>entry.id));
+  if (JSON.stringify(current)!==JSON.stringify(next)) actions.setOrder(next);
+ },[items,actions,entryId]);
+ return <span className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:appearance.iconColor}} aria-hidden="true">{appearance.emoji || <Icon name={appearance.icon || 'ListTodo'} className={className}/>}</span>;
+}
+
 const navigation=await loadNavigation();
 export default definePluginApp(app => {
- app.slots.navPanel({id:'board',title:'Spec-Driven Planning',icon:'ListTodo',path:'board',component:()=> <Board/>});
+ app.contentScripts.register({id:'planning-rail-group',mount:()=>mountPlanningRailStyle(document)});
+ const genericIcon='spec-driven-planning-board';
+ app.experimental_icons.register({name:genericIcon,component:({className})=><PlanningNavigationIcon className={className} entryId="spec-driven-planning/board"/>});
+ app.slots.navPanel({id:'board',title:'Spec-Driven Planning',icon:genericIcon,path:'board',component:()=> <Board/>});
  for (const entry of navigation) {
   const icon=`spec-driven-planning-${entry.id}`;
-  app.experimental_icons.register({name:icon,component:({className})=><span className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:entry.appearance.iconColor}} aria-hidden="true">{entry.appearance.emoji || <Icon name={entry.appearance.icon || 'ListTodo'} className={className}/>}</span>});
+  app.experimental_icons.register({name:icon,component:({className})=><PlanningNavigationIcon className={className} entryId={`spec-driven-planning/board-${entry.id}`} appearance={entry.appearance}/>});
   app.slots.navPanel({id:`board-${entry.id}`,title:entry.name,icon,path:`project-${entry.id}`,component:()=> <ScopedBoard sourceId={entry.id}/>});
  }
  app.slots.settingsSection({id:'board-settings',component:BoardSettings});

@@ -56,7 +56,7 @@ Speak the user's language. Each board has a folder for its tasks and specificati
    Setup builds a patched copy of [Backlog.md](https://github.com/MrLesk/Backlog.md) and installs the [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) from its pinned upstream package. Both run from `.local-runtime/backlog-kanban/bin/` in the board folder. The installer fetches its own pnpm and Bun. It requires Node.js 22.12 or later, Bash, curl, tar, patch, shasum and access to GitHub and the npm registry. Global installations of Backlog.md, OpenSpec, pnpm and Bun are optional.
 6. Wait for the command to finish and read the result. Report which projects use each board and which folders finished setup. If a command fails, include the folder and the returned reason. A new shared board includes the selected child projects in its Backlog.md project list. On an existing board, check the configured project names before assigning a task.
 
-BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.3/README.md#project-colors-and-icons).
+BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.2.0/README.md#project-colors-and-icons).
 
 ### Project navigation shortcuts
 

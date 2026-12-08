@@ -4,6 +4,8 @@ Open a task in BB to see its assignees, acceptance criteria and progress. Use th
 
 Give a BB project its own board or connect several checkouts to a shared board. The plugin reads the planning files in the board folder. On a new board, setup installs the patched Backlog.md CLI and the OpenSpec CLI and enables the built-in task editor. You can also browse an existing board. Editing options depend on its configuration.
 
+Add a navigation shortcut for each board you want in the sidebar. Each opens its parent and only the connected projects sharing that board. Project names, emoji, colors and bold text on the board follow BB and ThreadPalette. The complete connection list stays in plugin settings.
+
 ## Follow a specification
 
 Review the proposed change with your coordinator. Once you approve the plan, the coordinator links its steps to existing Backlog.md cards and creates the missing tasks with acceptance criteria. You can authorize agents to implement independent tasks in parallel.
@@ -12,4 +14,4 @@ In the OpenSpec view, open a proposal, design or task list alongside the related
 
 ## Installation
 
-Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.1.3/README.md#1-install-the-plugin)
+Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.2.0/README.md#1-install-the-plugin)

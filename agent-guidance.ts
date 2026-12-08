@@ -1,12 +1,16 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+export const planningReview = 'When drafting or revising a plan, specification, task, milestone, analysis or audit, apply the bb-ponytail-review skill once to the related drafts together. Check the actual request, sources, affected workflow and acceptance criteria. Correct grounded findings, reread only the changed and directly affected passages, then continue the existing workflow. A review report, a status update or an unchanged artifact does not start another review.';
+
 const marker = '<!-- bb-plugin-spec-driven-planning instructions -->';
 const guidance = `## Spec-Driven Planning
 
 ${marker}
 
 Use the bundled \`spec-driven-planning\` skill for the workflow from request to verified work. Read the board and execution checkout instructions first. Use their prescribed wrappers, roles and permissions. On a new board, the local Backlog.md and OpenSpec tools live in \`.local-runtime/backlog-kanban/bin/\`.
+
+${planningReview}
 
 Ground the proposed change in current requirements, affected code and tests. Once the owner explicitly approves the change, the coordinator reconciles its steps with existing milestones, cards, dependencies and acceptance criteria. Record the approval and the rationale for agreed decisions according to project rules.
 

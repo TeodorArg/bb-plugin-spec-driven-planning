@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { planningReview } from './agent-guidance.ts';
 import { createHash } from 'node:crypto';
 import type { BbPluginApi } from '@get-bb/plugin-sdk';
 import { matchBoardProject } from './palette.ts';
@@ -24,6 +25,10 @@ type Adapter = {
     edits: { kind: 'section'; key: string; before: string | null; value: string }[];
   }): Deferred<{ conflict?: boolean; duplicate?: boolean }>;
 };
+
+export function withPlanningReview<T extends {prompt: string}>(assignment: T): T {
+  return {...assignment, prompt: assignment.prompt + '\n\n' + planningReview};
+}
 
 async function findPreviousThread(bb: BbPluginApi, root: string, task: string, operationId: string, request: string) {
   const limit = 200;
@@ -70,7 +75,7 @@ async function launch(bb: BbPluginApi, api: Adapter, input: SpawnInput, request:
     checkout = previous.checkout;
     thread = {id: previous.id};
   } else {
-    const assignment = await api.handoff(input);
+    const assignment = withPlanningReview(await api.handoff(input));
     checkout = assignment.checkout;
     const repository = api.MODULES[input.module];
     const projects = await bb.sdk.projects.list();

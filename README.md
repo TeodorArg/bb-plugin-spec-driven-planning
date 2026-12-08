@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.2.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.2.1
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.2.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.2.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.2.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.2.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -50,6 +50,10 @@ The agent matches the names to BB projects, saves the connections and runs setup
 ### Project navigation shortcuts
 
 In the plugin settings, open **Project navigation shortcuts**, select the own boards you want in the sidebar, then choose **Save connections**. Saving refreshes the plugin's navigation entries. Use BB's **Customize navigation** to show, hide or reorder them.
+
+In BB's **Rail** layout, visible planning entries form a group at the bottom, above More and Settings, with a divider above the group. The general planning entry precedes the board shortcuts. Other destinations and the existing order of your board shortcuts are preserved. **Top list** keeps its standard layout.
+
+![A separate planning group at the bottom of the navigation rail, with general planning and two example boards](screenshots/navigation.png)
 
 Each shortcut opens one parent board. **View project** lists that parent and only the connected projects sharing its board. A neighboring independent board has its own shortcut. The full connection editor stays in the plugin settings; **Configure projects** on a project page opens settings.
 
@@ -138,7 +142,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 Install the optional ThreadPalette plugin if you want the project badges on the board to match the BB sidebar. The board works with plain project badges by default.
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-threadpalette.git@v0.5.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-threadpalette.git@v0.5.1
 ```
 
 1. In BB, open **Settings > Appearance > Interface** and set **Sidebar thread list** to **Projects and threads**.

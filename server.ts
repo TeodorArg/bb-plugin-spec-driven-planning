@@ -7,7 +7,7 @@ import { readBoardConfig, readPortableBoard } from './portable-board';
 import { portableCreate, portableCreateInput, portableUpdate, portableUpdateInput, portableWriteAccess } from './portable-writes';
 import { sourceRpc, createSourceAccess } from './sources';
 import { defineBoardSettings } from './settings';
-import { createExecutor } from './executor';
+import { createExecutor, withPlanningReview } from './executor';
 import { readProjectAppearances } from './palette';
 import { createOnboarding } from './onboarding';
 import { setupCommandTarget, setupUsage } from './setup-command';
@@ -244,7 +244,7 @@ export default async function plugin(bb:BbPluginApi){
    signal();
    return result;
   }),
-  handoff:async input=>(await operations(input.expectedRoot,input.module)).handoff(input),
+  handoff:async input=>withPlanningReview(await (await operations(input.expectedRoot,input.module)).handoff(input)),
   spawn:input=>withAdapter(input.expectedRoot,undefined,async api=>{
    const result=await spawnExecutor(api,input);
    signal();return result;

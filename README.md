@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.2.2
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.3.0
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.2.2 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.2.2.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.3.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.3.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -122,6 +122,8 @@ An OpenSpec **specification** describes the current requirements for a capabilit
    ```
 
    Ask the coordinator to inspect the existing export code and requirements, then draft the change and its numbered steps. In **OpenSpec**, open the proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
+
+   For a new or revised plan, specification, task, milestone, analysis or audit, the agent uses the bundled Ponytail review skill. It checks related drafts together against the request and the affected workflow, corrects grounded findings and continues to the next planning step. Existing boards pick up this behavior through the planning skill when a new agent session starts.
 
    Saved documents appear in BB. Current requirements live in `openspec/specs/` and active changes in `openspec/changes/`. Related specifications match by capability folder name. Dates for archived changes come from folder names under `openspec/changes/archive/`.
 

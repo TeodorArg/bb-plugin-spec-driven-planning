@@ -28,7 +28,7 @@ test('coalesces concurrent requests and repairs missing task notes on retry afte
         return archived ? [] : threads.map(({id}) => ({id}));
       },
       experimental_listPluginMetadata: async ({threadIds}) => ({threads: threads.filter(t => threadIds.includes(t.id)).map(t => ({threadId: t.id, metadata: t.metadata}))}),
-      spawn: async ({pluginMetadata}) => {spawns++; threads.push({id: 'thr_test', metadata: pluginMetadata}); return {id: 'thr_test'};}
+      spawn: async ({pluginMetadata, prompt}) => {assert.match(prompt, /^Do task\n\nWhen drafting/); assert.match(prompt, /bb-ponytail-review/); spawns++; threads.push({id: 'thr_test', metadata: pluginMetadata}); return {id: 'thr_test'};}
     }
   }};
   const input = {id: task.publicId, module: 'A', actor: 'author', operationId: 'operation'};

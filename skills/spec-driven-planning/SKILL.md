@@ -56,7 +56,7 @@ Speak the user's language. Each board has a folder for its tasks and specificati
    Setup builds a patched copy of [Backlog.md](https://github.com/MrLesk/Backlog.md) and installs the [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) from its pinned upstream package. Both run from `.local-runtime/backlog-kanban/bin/` in the board folder. The installer fetches its own pnpm and Bun. It requires Node.js 22.12 or later, Bash, curl, tar, patch, shasum and access to GitHub and the npm registry. Global installations of Backlog.md, OpenSpec, pnpm and Bun are optional.
 6. Wait for the command to finish and read the result. Report which projects use each board and which folders finished setup. If a command fails, include the folder and the returned reason. A new shared board includes the selected child projects in its Backlog.md project list. On an existing board, check the configured project names before assigning a task.
 
-BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.2.1/README.md#project-colors-and-icons).
+BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.3.0/README.md#project-colors-and-icons).
 
 ### Project navigation shortcuts
 
@@ -69,6 +69,10 @@ In BB's Rail layout, visible planning entries form a bottom group with a divider
 ## Work with a connected board
 
 Read the board and execution checkout instructions. Their ownership, task ID, write and verification rules take precedence throughout this workflow. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb spec-driven-planning task TASK-ID --plain`.
+
+### Review planning work
+
+When drafting or revising a plan, specification, task, milestone, analysis or audit, apply the `bb-ponytail-review` skill once to the related drafts together. Check the actual request, sources, affected workflow and acceptance criteria. Correct grounded findings, reread only the changed and directly affected passages, then continue the existing workflow. A review report, a status update or an unchanged artifact does not start another review. When a user has installed their own version of this skill, use the version selected by BB.
 
 ### Prepare the change with the owner
 

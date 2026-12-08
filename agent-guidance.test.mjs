@@ -20,6 +20,7 @@ test('installs project instructions once and preserves existing instructions', t
   assert.equal(installAgentGuidance(root), 'appended');
   const installed = readFileSync(file, 'utf8');
   assert.ok(installed.includes(currentMarker));
+  assert.match(installed, /bb-ponytail-review/);
   const edited = installed.replace(currentMarker, currentMarker + '\r\n\r\nKeep the owner approval on the card.');
   assert.ok(edited.startsWith(existing + '\r\n\r\n## Spec-Driven Planning\r\n'));
   writeFileSync(file, edited);

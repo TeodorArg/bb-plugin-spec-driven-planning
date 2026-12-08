@@ -12,7 +12,7 @@ import { SourcePicker } from './SourcePicker';
 import { ProjectSetup } from './project-setup';
 import { useBoardData } from './board-data';
 import { ProjectBadge, projectName, type ProjectMap } from './project-badge';
-import { groupChoices, loadNavigation } from './board-navigation';
+import { groupChoices, loadNavigation, loadNavigationAppearance } from './board-navigation';
 import { projectText } from './locales/projects';
 import type { SourceCatalog } from './sources';
 import { mountPlanningRailStyle, planningRailOrder } from './planning-rail';
@@ -242,7 +242,21 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  </>}
  </div>;
 }
-function PlanningNavigationIcon({className,entryId,appearance={}}:{className?:string;entryId:string;appearance?:Partial<ProjectAppearance>}) {
+function PlanningNavigationIcon({className,entryId,projectId,appearance={}}:{className?:string;entryId:string;projectId?:string;appearance?:Partial<ProjectAppearance>}) {
+ const [style,setStyle]=useState(appearance);
+ useEffect(()=>{
+  if (!projectId) return;
+  let disposed=false;
+  let request=0;
+  const refresh=async()=>{
+   const current=++request;
+   const next=await loadNavigationAppearance(projectId);
+   if (!disposed && current===request && next) setStyle(next);
+  };
+  void refresh();
+  window.addEventListener('focus',refresh);
+  return ()=>{ disposed=true; window.removeEventListener('focus',refresh); };
+ },[projectId]);
  const {items,actions}=experimental_useSidebarNavigation();
  useEffect(()=>{
   const first=items.find(item=>item.isVisible && (item.id==='spec-driven-planning/board' || item.id.startsWith('spec-driven-planning/board-src_')));
@@ -251,7 +265,7 @@ function PlanningNavigationIcon({className,entryId,appearance={}}:{className?:st
   const next=planningRailOrder(current,navigation.map(entry=>entry.id));
   if (JSON.stringify(current)!==JSON.stringify(next)) actions.setOrder(next);
  },[items,actions,entryId]);
- return <span className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:appearance.iconColor}} aria-hidden="true">{appearance.emoji || <Icon name={appearance.icon || 'ListTodo'} className={className}/>}</span>;
+ return <span className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:style.iconColor}} aria-hidden="true">{style.emoji || <Icon name={style.icon || 'ListTodo'} className={className}/>}</span>;
 }
 
 const navigation=await loadNavigation();
@@ -262,7 +276,7 @@ export default definePluginApp(app => {
  app.slots.navPanel({id:'board',title:'Spec-Driven Planning',icon:genericIcon,path:'board',component:()=> <Board/>});
  for (const entry of navigation) {
   const icon=`spec-driven-planning-${entry.id}`;
-  app.experimental_icons.register({name:icon,component:({className})=><PlanningNavigationIcon className={className} entryId={`spec-driven-planning/board-${entry.id}`} appearance={entry.appearance}/>});
+  app.experimental_icons.register({name:icon,component:({className})=><PlanningNavigationIcon className={className} entryId={`spec-driven-planning/board-${entry.id}`} projectId={entry.projectId} appearance={entry.appearance}/>});
   app.slots.navPanel({id:`board-${entry.id}`,title:entry.name,icon,path:`project-${entry.id}`,component:()=> <ScopedBoard sourceId={entry.id}/>});
  }
  app.slots.settingsSection({id:'board-settings',component:BoardSettings});

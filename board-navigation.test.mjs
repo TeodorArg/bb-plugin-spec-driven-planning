@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {boardChoices,groupChoices,navigationEntries,navigationAppearance,loadNavigation} from './board-navigation.ts';
+import {boardChoices,groupChoices,navigationEntries,navigationAppearance,loadNavigation,loadNavigationAppearance} from './board-navigation.ts';
 
 const project=(id,name,root,primary=false)=>({id,projectId:'proj_'+id,name,root,primary});
 const catalog={primaryRoot:'/family',revision:'revision',projects:[
@@ -35,4 +35,19 @@ test('startup uses bounded RPC snapshots and keeps generic navigation usable on 
  assert.equal(calls.length,2);
  assert.equal(calls[0][1].body,'null');
  assert.deepEqual(await loadNavigation(async()=>{throw Error('offline');}),[]);
+});
+
+
+test('project appearance can recover after the startup style request fails',async()=>{
+ let available=false;
+ const fetcher=async(url)=>{
+  if (url.includes('appearance.list') && !available) throw Error('startup timeout');
+  return {ok:true,json:async()=>({ok:true,result:url.includes('appearance.list') ? {proj_src_family:{emoji:'🎯'}} : catalog})};
+ };
+ const entries=await loadNavigation(fetcher);
+ assert.deepEqual(entries[0].appearance,{});
+ assert.equal(await loadNavigationAppearance(entries[0].projectId,fetcher),null);
+ available=true;
+ assert.deepEqual(await loadNavigationAppearance(entries[0].projectId,fetcher),{emoji:'🎯'});
+ assert.deepEqual(await loadNavigationAppearance('proj_removed',fetcher),{});
 });

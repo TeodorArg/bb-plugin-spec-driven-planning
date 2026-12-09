@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Markdown, useRealtime, useRpc } from '@get-bb/plugin-sdk/app';
 import { boardChoices } from './board-navigation';
+import { KnowledgeGraph } from './knowledge-graph';
+import { describeKnowledgeLink, type GraphLink } from './knowledge-graph-layout';
 import { buildKnowledge, knowledgeLinks, searchKnowledge, type KnowledgeDocument, type KnowledgeNode } from './knowledge-model';
 import type { sourceRpc } from './sources';
 import { useBoardLocale } from './locales/board';
@@ -71,7 +73,9 @@ export function KnowledgeExplorer({root, tasks, records, specs, initialId, sourc
   const selectedPath = selection ?? hits[0]?.match.path;
   const document = selected?.documents.find(file => file.path === selectedPath) ?? selected?.documents[0];
   const url = document && sourceId && recordAddress(sourceId, document.path);
-  const links = selected ? knowledgeLinks(graph, selected.id) : [];
+  const links = useMemo(() => selected
+    ? knowledgeLinks(graph, selected.id).map(link => describeKnowledgeLink(selected.id, link))
+    : [], [graph, selected]);
 
   function choose(path: string, moveFocus = false) {
     setSelection(path);
@@ -94,6 +98,14 @@ export function KnowledgeExplorer({root, tasks, records, specs, initialId, sourc
 
   function fileLabel(file: KnowledgeDocument) {
     return file.role && file.role !== 'document' && file.role !== 'delta' ? roles[file.role] : file.title;
+  }
+
+  function linkName({ edge, incoming }: GraphLink) {
+    return t.relations[edge.kind][incoming ? 1 : 0];
+  }
+
+  function relation(link: GraphLink) {
+    return <span className="knowledge-relation"><span aria-hidden="true">{link.incoming ? '←' : '→'}</span> {linkName(link)}</span>;
   }
 
   return <div className="knowledge-explorer">
@@ -126,27 +138,25 @@ export function KnowledgeExplorer({root, tasks, records, specs, initialId, sourc
             <button type="button" aria-pressed={mode === 'list'} onClick={() => setMode('list')}>{t.list}</button>
           </div>}
         </header>
-        {selected && <div className={`knowledge-connections knowledge-${mode}`}>
-          {mode === 'graph' && <div className="knowledge-root">
-            {typeLabel(selected)}<strong>{selected.title}</strong>
-          </div>}
-          {links.length ? <ul className="knowledge-neighbors">
-            {links.map(({node, edge}) => {
-              const incoming = edge.from !== selected.id;
-              const relation = t.relations[edge.kind][incoming ? 1 : 0];
-              const neighborPath = incoming ? edge.evidence.path : edge.targetPath ?? node.path;
-              const artifact = node.documents.length > 1 && node.documents.find(file => file.path === neighborPath);
-              return <li key={JSON.stringify([edge.from, edge.to, edge.kind, edge.targetPath])}>
-                <span className="knowledge-relation"><span aria-hidden="true">{incoming ? '←' : '→'}</span> {relation}</span>
-                <button type="button" onClick={() => choose(neighborPath, true)} title={neighborPath}>
+        {selected && links.length > 0 && mode === 'graph' && <KnowledgeGraph key={selected.id}
+          selected={selected} links={links} choose={path => choose(path, true)} label={node => t.types[node.kind]}
+          relation={relation} linkName={linkName} copy={t} />}
+        {selected && links.length > 0 && mode === 'list' && <div className="knowledge-connections knowledge-list">
+          <ul className="knowledge-neighbors">
+            {links.map(link => {
+              const { node, edge, path, artifact, key } = link;
+              return <li key={key}>
+                {relation(link)}
+                <button type="button" onClick={() => choose(path, true)} title={path}>
                   {typeLabel(node)}<strong>{node.title}</strong>
                   {artifact ? <small>{fileLabel(artifact)}</small> : node.address && <span className="id">{node.address}</span>}
                 </button>
-                {mode === 'list' && <small className="knowledge-evidence">{edge.evidence.path}{edge.evidence.line ? `:${edge.evidence.line}` : ''}{edge.evidence.field && ` (${edge.evidence.field})`}</small>}
+                <small className="knowledge-evidence">{edge.evidence.path}{edge.evidence.line ? `:${edge.evidence.line}` : ''}{edge.evidence.field && ` (${edge.evidence.field})`}</small>
               </li>;
             })}
-          </ul> : <p>{t.noLinks}</p>}
+          </ul>
         </div>}
+        {selected && links.length === 0 && <p>{t.noLinks}</p>}
         {!selected && selection && <p role="status">{t.missing} <code>{selection}</code></p>}
       </section>
     </div>

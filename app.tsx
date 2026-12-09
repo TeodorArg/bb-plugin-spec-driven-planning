@@ -2,6 +2,7 @@ import { TaskPeople, PriorityOptions } from './task-metadata';
 import { PortableTaskForm } from './PortableTaskForm';
 import { SpecExplorer } from './spec-explorer';
 import { MilestoneExplorer } from './milestone-explorer';
+import { milestoneSourceFiles } from './milestone-model';
 import { KnowledgeExplorer, useKnowledgeCopy } from './knowledge-explorer';
 import { knowledge as knowledgeEn } from './locales/en/knowledge';
 import { knowledge as knowledgeRu } from './locales/ru/knowledge';
@@ -86,6 +87,13 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const [selected, setSelected] = useState(''), [module, setModule] = useState(''), [query, setQuery] = useState(''), [statusFilter, setStatusFilter] = useState(''), [showDone, setShowDone] = useState(false), [view, setView] = useState(initialRecordId ? 'knowledge' : 'board');
  const [knowledgeId, setKnowledgeId] = useState(initialRecordId);
  const [actor, setActor] = useState(''), [pending, setPending] = useState(false), [record, setRecord] = useState<any>(null), [recordDraft, setRecordDraft] = useState<RecordDraft | null>(null), [recordConflict, setRecordConflict] = useState<any>(null);
+ const recordArticle = useRef<HTMLElement>(null);
+ const [recordFocus, setRecordFocus] = useState(0);
+ useEffect(() => {
+  if (!recordFocus || !recordArticle.current) return;
+  recordArticle.current.focus({preventScroll:true});
+  recordArticle.current.scrollIntoView({block:'start'});
+ }, [recordFocus]);
  const [newTitle, setNewTitle] = useState(''), [createModule, setCreateModule] = useState(''), [newParent, setNewParent] = useState(''), [taskSource, setTaskSource] = useState('');
  const [draft, setDraft] = useState<Draft | null>(null), [queuedDrafts, setQueuedDrafts] = useState<Draft[]>([]), [conflict, setConflict] = useState<any>(null), [execution, setExecution] = useState<any>(null), [targetModule, setTargetModule] = useState(''), [checkout, setCheckout] = useState(''), [scope, setScope] = useState(''), [criteria, setCriteria] = useState(''), [writer, setWriter] = useState('');
  const [newAssignee, setNewAssignee] = useState(''), [newPriority, setNewPriority] = useState(''), [newLabels, setNewLabels] = useState<string[]>([]), [newMilestone, setNewMilestone] = useState(''), [milestoneException, setMilestoneException] = useState('');
@@ -167,7 +175,12 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
    await reload();
   } catch (e) { setError(String(e)); } finally { setPending(false); }
  };
- const chooseRecord = (value: any) => { if (!leaveDraft()) return; setRecord(value); setError(''); };
+ const chooseRecord = (value: any, reveal = false) => {
+  if (!leaveDraft()) return;
+  setRecord(value);
+  setError('');
+  if (reveal) setRecordFocus(count => count + 1);
+ };
  const saveRecord = async () => {
   if (!recordDraft || !actor.trim()) return;
   setPending(true); setError('');
@@ -188,12 +201,18 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
    if (createdPath) setRecord({ path: createdPath, raw: result.raw ?? '', title: recordTitle, revision: result.revision });
   } catch (e) { setError(String(e)); } finally { setPending(false); }
  };
- const openSpec = (value: any) => { if (!leaveDraft()) return; setQuery(''); setView('openspec'); setRecord(value); };
+ const openSpec = (value: any, reveal = false) => {
+  if (!leaveDraft()) return;
+  setQuery(''); setView('openspec'); setRecord(value);
+  if (reveal) setRecordFocus(count => count + 1);
+ };
  const linkedSpecs = task ? (board?.specs ?? []).filter((s: any) => (task.body + '\n' + JSON.stringify(task.fields)).includes(s.path)) : [];
  const statusDraft = draft?.key === 'status' ? draft : queuedDrafts.find(d => d.key === 'status');
  const acDraft = draft?.key === 'acceptance criteria' ? draft : queuedDrafts.find(d => d.key === 'acceptance criteria');
  const ac = acDraft ? String(acDraft.value) : task?.sections['acceptance criteria'] ?? '';
  const currentRecord = record && (view === 'openspec' ? board?.specs : board?.records)?.find((r: any) => r.path === record.path) || (recordDraft ? record : null);
+ const milestoneSources = view === 'records' && currentRecord?.kind === 'milestones'
+  ? milestoneSourceFiles(currentRecord, board?.specs ?? []) : [];
  const threads = Array.isArray(board?.threads) ? board.threads : board?.threads?.threads ?? [];
  const documentThread = threads.find((t: any) => t.environmentId === board?.environmentId && task?.history.some(e => e.actor?.endsWith(t.id))) ?? threads.find((t: any) => t.environmentId === board?.environmentId);
  const documentContext = (relative: string) => board?.environmentId && documentThread ? {threadId:documentThread.id,rootPath:board.root,target:{kind:'workspace' as const,environmentId:board.environmentId,path:relative}} : undefined;
@@ -268,10 +287,14 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
   {canWrite && view === 'records' && <form className="record-create" onSubmit={e => { e.preventDefault(); void createRecord(); }}><label>{t.newRecord}<select value={recordKind} onChange={e => setRecordKind(e.target.value)}><option value="doc">{t.document}</option><option value="decision">{t.decision}</option><option value="milestone">{t.milestone}</option></select></label><label className="grow">{t.title}<input required value={recordTitle} onChange={e => setRecordTitle(e.target.value)} /></label><button type="submit" disabled={pending || !actor.trim() || !recordTitle.trim()}>{t.createRecord}</button></form>}
   {board && (view === 'records' || view === 'openspec') && <div className="records"><section>{view === 'openspec'
     ? <SpecExplorer onClearSearch={() => setQuery('')} specs={board.specs} query={search} selectedPath={currentRecord?.path} onSelect={chooseRecord} showRussian={locale === 'ru'} />
-    : <MilestoneExplorer records={board.records} tasks={focus ? tasks.filter(task => focusedModules.includes(task.module)) : tasks} query={search} selectedPath={currentRecord?.path} onRecord={chooseRecord} specs={board.specs} onSpec={openSpec} onTask={task => {
+    : <MilestoneExplorer records={board.records} tasks={tasks} visibleModules={focus ? focusedModules : undefined} query={search} selectedPath={currentRecord?.path} onRecord={chooseRecord} specs={board.specs} onSpec={value => openSpec(value, true)} onTask={task => {
       if (!leaveDraft()) return;
       setQuery(''); setModule(''); setStatusFilter(''); setShowDone(true); setView('board'); selectTask(task.publicId, task.module);
-    }} />}</section><article>{currentRecord ? <><p className="id">{currentRecord.path}</p>{sourceLink(currentRecord.path)}<div className="edit-actions"><button type="button" onClick={() => openKnowledge(currentRecord.path)}>{knowledgeCopy.open}</button></div>{canWrite && view === 'openspec' && <div className="edit-actions"><button onClick={() => { setCreateOpen(true); setTaskSource(currentRecord.path); setNewTitle(currentRecord.title); setNewParent(''); setQuery(''); setView('board'); setRecord(null); }}>{t.createTaskFromSource}</button><button onClick={() => { setRecordSource(currentRecord.path); setRecordKind('milestone'); setRecordTitle(currentRecord.title); setQuery(''); setView('records'); setRecord(null); }}>{t.createMilestoneFromSource}</button></div>}{canWrite && view === 'records' && currentRecord.storage !== 'archived' && !recordDraft && <button disabled={pending || !currentRecord.revision} onClick={() => { setRecordDraft({ path: currentRecord.path, revision: currentRecord.revision, raw: currentRecord.raw, operationId: crypto.randomUUID() }); setRecordConflict(null); }}>{t.editRecord}</button>}{recordDraft && <div className="editor"><label>{t.recordContent}<textarea disabled={pending} rows={22} value={recordDraft.raw} onChange={e => setRecordDraft({ ...recordDraft, raw: e.target.value })} /></label>{recordConflict && <div className="error" role="alert"><b>{t.recordConflict}</b><pre>{recordConflict.raw}</pre><button onClick={() => { setRecordDraft({ ...recordDraft, revision: recordConflict.revision }); setRecordConflict(null); }}>{t.useRecordVersion}</button></div>}<button disabled={pending || !actor.trim() || !!recordConflict} onClick={() => void saveRecord()}>{t.saveRecord}</button><button disabled={pending} onClick={() => { setRecordDraft(null); setRecordConflict(null); }}>{t.discard}</button></div>}{currentRecord.errors?.length ? <><p role="alert" className="error">{currentRecord.errors.join(' ')}</p><pre>{currentRecord.raw}</pre></> : <Markdown content={currentRecord.raw} experimental_document={documentContext(currentRecord.path)} />}</> : <p>{view === 'openspec' ? t.chooseSpec : t.chooseRecord}</p>}</article></div>}
+    }} />}</section>
+    <article ref={recordArticle} tabIndex={-1} aria-label={currentRecord?.title}>
+    {currentRecord ? <><p className="id">{currentRecord.path}</p>{sourceLink(currentRecord.path)}<div className="edit-actions"><button type="button" onClick={() => openKnowledge(currentRecord.path)}>{knowledgeCopy.open}</button></div>
+    {milestoneSources.length > 0 && <section className="related"><h3>{t.relatedSpecs}</h3>{milestoneSources.map(value => <button key={value.path} onClick={() => openSpec(value, true)}>{value.path}</button>)}</section>}
+    {canWrite && view === 'openspec' && <div className="edit-actions"><button onClick={() => { setCreateOpen(true); setTaskSource(currentRecord.path); setNewTitle(currentRecord.title); setNewParent(''); setQuery(''); setView('board'); setRecord(null); }}>{t.createTaskFromSource}</button><button onClick={() => { setRecordSource(currentRecord.path); setRecordKind('milestone'); setRecordTitle(currentRecord.title); setQuery(''); setView('records'); setRecord(null); }}>{t.createMilestoneFromSource}</button></div>}{canWrite && view === 'records' && currentRecord.storage !== 'archived' && !recordDraft && <button disabled={pending || !currentRecord.revision} onClick={() => { setRecordDraft({ path: currentRecord.path, revision: currentRecord.revision, raw: currentRecord.raw, operationId: crypto.randomUUID() }); setRecordConflict(null); }}>{t.editRecord}</button>}{recordDraft && <div className="editor"><label>{t.recordContent}<textarea disabled={pending} rows={22} value={recordDraft.raw} onChange={e => setRecordDraft({ ...recordDraft, raw: e.target.value })} /></label>{recordConflict && <div className="error" role="alert"><b>{t.recordConflict}</b><pre>{recordConflict.raw}</pre><button onClick={() => { setRecordDraft({ ...recordDraft, revision: recordConflict.revision }); setRecordConflict(null); }}>{t.useRecordVersion}</button></div>}<button disabled={pending || !actor.trim() || !!recordConflict} onClick={() => void saveRecord()}>{t.saveRecord}</button><button disabled={pending} onClick={() => { setRecordDraft(null); setRecordConflict(null); }}>{t.discard}</button></div>}{currentRecord.errors?.length ? <><p role="alert" className="error">{currentRecord.errors.join(' ')}</p><pre>{currentRecord.raw}</pre></> : <Markdown content={currentRecord.raw} experimental_document={documentContext(currentRecord.path)} />}</> : <p>{view === 'openspec' ? t.chooseSpec : t.chooseRecord}</p>}</article></div>}
  </>}
  </div>;
 }

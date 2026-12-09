@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.4.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.5.0
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.4.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.4.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.5.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.5.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -109,7 +109,7 @@ On a board with a project adapter, **Edit author** identifies who is making a ch
 
 ## 5. Work from a spec
 
-An OpenSpec **specification** describes the current requirements for a capability. A **change** holds the proposal, updates to those requirements and implementation steps. A Backlog.md **milestone** groups tasks that contribute to one outcome.
+An OpenSpec **specification** describes the current requirements for a capability. An OpenSpec **change** holds the proposal, design decisions, updates to those requirements and implementation steps. Backlog.md **tasks** hold assignments, status, acceptance criteria and evidence. Keep a standalone **decision** or **document** when it serves a purpose of its own, such as explaining a policy that applies across changes or preserving a research report. Link it to the relevant sources.
 
 ![OpenSpec map showing a change, its documents and a related specification in a fictional observatory project](screenshots/openspec.png)
 
@@ -131,19 +131,21 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 
    > I approve this version of observation-export. Create or update the Backlog cards for these steps. Show me which tasks are ready for implementation.
 
-3. **Turn approved steps into cards.** The coordinator checks existing milestones and cards, reuses matching work and creates what is missing through the board's CLI. For example, a milestone for sharing observations might contain a parent card for CSV export and two child cards for generating the file and downloading it. The first child's acceptance checklist could include “The CSV contains every observation from the selected night.” Record dependencies where one card needs another's result.
+3. **Turn approved steps into cards.** The coordinator matches the approved steps to existing cards and creates any missing work. Use a milestone when a separate outcome needs several cards managed together. Reuse it for related approved changes that contribute to the same outcome. Give each new milestone a short goal and a link to its OpenSpec source. For example, a **Share observations** milestone could include a CSV export parent card and separate child cards for generating and downloading the file. The first child's acceptance checklist could include “The CSV contains every observation from the selected night.” Record dependencies where one card needs another's result.
 
-   Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. Open **Milestones, documents and decisions > Milestones > Task map** to see its goal, referenced OpenSpec files and linked work grouped by status. Choose **Open milestone document** for the full text.
+   Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. In **Milestones, documents and decisions**, choose **Active**, **Completed** or **Archived**, then open a milestone to read its document and follow any OpenSpec links. Use **Task map** to see the goal and linked work grouped by status.
 
 4. **Assign ready work.** When you authorize implementation, the coordinator gives each executor its card, checkout, permitted changes and acceptance criteria. Independent tasks can run in parallel when delegation is authorized. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
 
-5. **Check the result.** The assignee checks the acceptance criteria. The designated card writer records the evidence or blocker. The coordinator checks the saved result before marking the verified steps in `tasks.md`, then reviews the combined result against the approved change and follows the project's review and archive process.
+5. **Check the result.** The assignee checks the acceptance criteria, and the designated card writer records the evidence or blocker. The coordinator checks the saved result, marks the verified steps in `tasks.md` and follows the project's review and archive process for the change. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Archiving the milestone is a separate Backlog action.
 
 ### Search and links
 
-Open **Search and links** on the board to search specifications, OpenSpec changes, tasks, milestones, documents and decisions. Select a result to see its connections in the center and the original text under **Source material**. Switch between **Graph** and **List** to browse the same connections. Select a connected item to read its source, including any decision date or status recorded there. On a shared board, **View project** filters tasks to the selected project and keeps the shared planning documents available.
+Open **Search and links** to find specifications, OpenSpec changes, tasks, milestones, documents and decisions. Select a result to see its connections and the original text under **Source material**.
 
-![Search results, a decision's connections and its original text on a fictional observatory board](screenshots/knowledge.png)
+In **Graph**, use the zoom controls, drag the background to pan and drag a node to move it. Select a node to open its source or choose the exact file when several connections point to the same item. Use **Reset view** to return to the starting view. In **List**, inspect the evidence for each connection and follow the same source links. On a shared board, **View project** filters tasks to the selected project and keeps the shared planning documents available.
+
+![An observation export task and its 2D graph of linked materials on a fictional observatory board](screenshots/knowledge.png)
 
 #### Ask an agent
 

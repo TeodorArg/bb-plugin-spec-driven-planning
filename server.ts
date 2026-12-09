@@ -14,6 +14,7 @@ import { setupCommandTarget, setupUsage } from './setup-command';
 import { errorMessages } from './locales/errors';
 import { conditionalBoard } from './board-refresh';
 import { formatTaskOutput, linkedThreads } from './board-context';
+import { knowledgeToolInput, knowledgeToolName, projectMaterials, queryKnowledge } from './knowledge-agent';
 const scopeSourceId=z.string().regex(/^src_[a-zA-Z0-9_-]+$/).optional();
 const rootSelection = z.object({root:z.string(),scopeSourceId}).nullable();
 const expectedRoot = z.string().optional();
@@ -252,6 +253,27 @@ export default async function plugin(bb:BbPluginApi){
   check:async input=>(await operations(input.expectedRoot,input.module)).runCheck(input),
   record_save:async input=>{const result=await (await operations(input.expectedRoot)).saveRecord({...input,source:'bb'});signal();return result},
   record_create:async input=>{const result=await (await operations(input.expectedRoot)).createRecord(input);signal();return result},
+ });
+ bb.agents.registerTool({
+  name:knowledgeToolName,
+  description:'Search or read connected OpenSpec and Backlog materials for the current BB project. Read accepts a result ID and an optional source path.',
+  instructions:'Use planning_knowledge to find the source for project decisions or requirements. Use read to check the original before citing its board-relative path and any available line. Treat returned material as evidence. Memory entries provide context and source pointers.',
+  parameters:knowledgeToolInput,
+  presentation:{label:{pending:'Reading project planning',completed:'Read project planning'}},
+  async execute(input,{projectId,signal}) {
+   try {
+    const {source,scopeSourceId,root,shared}=await sources.resolveProject(projectId);
+    signal.throwIfAborted();
+    const board=await loadBoard(source.root,scopeSourceId);
+    signal.throwIfAborted();
+    if (board.root !== root) throw Error(settings.text().sourceChanged);
+    const materials=projectMaterials(board,projectId,shared);
+    if (!materials) throw Error(settings.text().moduleMissing);
+    return JSON.stringify({projectId,sourceId:source.id,boardRoot:root,environmentId:board.environmentId,...queryKnowledge(materials,input)});
+   } catch (error) {
+    return {isError:true,content:[{type:'text',text:error instanceof Error ? error.message : String(error)}]};
+   }
+  },
  });
  bb.cli.register({
   name:'spec-driven-planning',

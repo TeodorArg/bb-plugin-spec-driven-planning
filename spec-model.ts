@@ -40,19 +40,19 @@ function inspectPath(file: SpecFile, paths: Set<string>) {
     kind, doc: {file, role, capability: role === 'delta' ? delta?.[1] : undefined}};
 }
 
-function proseLines(raw: string) {
+export function proseLines(raw: string) {
   let fence = '';
-  return raw.split(/\r?\n/).filter(line => {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (!fence && marker) { fence = marker; return false; }
-    if (!fence) return true;
-    if (marker?.[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = '';
-    return false;
+  return raw.split(/\r?\n/).flatMap((text, index) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(text)?.[1];
+    if (!fence && marker) { fence = marker; return []; }
+    if (!fence) return [{ text, line: index + 1 }];
+    if (marker?.[0] === fence[0] && marker.length >= fence.length && text.trim() === marker) fence = '';
+    return [];
   });
 }
 
 function purpose(raw: string) {
-  const lines = proseLines(raw.replace(/<!--[\s\S]*?(?:-->|$)/g, ''));
+  const lines = proseLines(raw.replace(/<!--[\s\S]*?(?:-->|$)/g, '')).map(({ text }) => text);
   const index = lines.findIndex(line => /^#{1,6}\s+(why|purpose|motivation|зачем|цель)\s*#*\s*$/i.test(line));
   if (index < 0) return '';
   const result = [];
@@ -78,7 +78,7 @@ export function groupSpecs(files: SpecFile[]): SpecGroup[] {
     group.docs.push(doc);
     if (doc.role === 'proposal' || doc.role === 'requirement') group.purpose = purpose(file.raw);
     if (doc.role === 'tasks') {
-      const boxes = proseLines(file.raw).flatMap(line => /^\s*[-*+]\s+\[([ xX])\]\s+/.exec(line)?.[1] ?? []);
+      const boxes = proseLines(file.raw).flatMap(({ text }) => /^\s*[-*+]\s+\[([ xX])\]\s+/.exec(text)?.[1] ?? []);
       if (boxes.length) group.progress = {checked:boxes.filter(mark => mark !== ' ').length, total:boxes.length};
     }
   }

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createSourceAccess} from './sources.ts';
 
-function fixture(primaryRoot='', showRussian=false) {
+function fixture(primaryRoot='', showRussian=false, extraSource=false) {
   const values = {planningRoot:primaryRoot,additionalSources:'', showRussian};
   const project = (id, host, root) => ({id:'proj_'+id,name:'project-'+id,
     sources:[{id:'src_'+id,hostId:host,path:root,type:'local_path'}]});
   const registered = [project('a','local','/boards/a'),project('b','local','/boards/b'),project('remote','remote','/boards/b')];
+  if (extraSource) registered[1].sources.push({id:'src_other',hostId:'local',path:'/boards/other',type:'local_path'});
   const sdk = {system:{config:async()=>({primaryHostId:'local'})}, projects:{list:async()=>registered}};
   return createSourceAccess(sdk,{get:async()=>values, experimental_set:async patch=>Object.assign(values,patch)});
 }
@@ -26,6 +27,25 @@ test('only individually selected local projects can be opened; stale writes leav
   await assert.rejects(handlers.sources_set({connections:[{sourceId:'src_a',boardSourceId:'src_b'},connections[1]],expectedRevision:saved.revision}));
   await assert.rejects(handlers.sources_set({connections:[{sourceId:'src_remote',boardSourceId:null}],expectedRevision:saved.revision}));
   assert.deepEqual((await handlers.sources_list()).connections,connections);
+});
+
+test('agent scope follows the project connection and never falls back to the primary board',async()=>{
+  const {handlers,resolveProject}=fixture('/boards/a',false,true);
+  await assert.rejects(resolveProject('proj_b'),/not connected/);
+  let catalog=await handlers.sources_list();
+  catalog=await handlers.sources_set({expectedRevision:catalog.revision,connections:[{sourceId:'src_b',boardSourceId:null}]});
+  assert.equal((await resolveProject('proj_b')).root,'/boards/b');
+  assert.equal((await resolveProject('proj_b')).shared,false);
+
+  catalog=await handlers.sources_set({expectedRevision:catalog.revision,connections:[{sourceId:'src_b',boardSourceId:'@primary'}]});
+  const shared=await resolveProject('proj_b');
+  assert.equal(shared.root,'/boards/a');
+  assert.equal(shared.scopeSourceId,'src_a');
+  assert.equal(shared.source.root,'/boards/b');
+  assert.equal(shared.shared,true);
+
+  await handlers.sources_set({expectedRevision:catalog.revision,connections:[...catalog.connections,{sourceId:'src_other',boardSourceId:null}]});
+  await assert.rejects(resolveProject('proj_b'),/multiple connected sources/);
 });
 
 test('primary board can serve children without registering an additional standalone board',async()=>{

@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { BbPluginApi } from '@get-bb/plugin-sdk';
 import { z } from 'zod';
-import { groupChoices } from './board-navigation.ts';
+import { boardChoices, groupChoices } from './board-navigation.ts';
 
 const sourceId = z.string().regex(/^src_[a-zA-Z0-9_-]+$/);
 const connection = z.object({sourceId, boardSourceId: z.union([sourceId, z.literal('@primary'), z.null()])});
@@ -110,5 +110,22 @@ export function createSourceAccess(sdk:BbPluginApi['sdk'], settings:Settings) {
     if (!entry) throw Error(errorMessages(values.showRussian).unconnected);
     return boardRoot(data,entry,values.showRussian);
   }
-  return {handlers:{sources_list:async()=>list(await settings.get()),sources_set:save},resolveRoot};
+
+  async function resolveProject(projectId:string) {
+    const values = await settings.get();
+    const data = await list(values);
+    const matches = boardChoices(data).filter(choice => choice.projectId === projectId);
+    const copy = errorMessages(values.showRussian);
+    if (!matches.length) throw Error(copy.unconnected);
+    if (matches.length > 1) throw Error(copy.ambiguousPlanningSource);
+    const source = matches[0];
+    const scopeSourceId = source.board === '@primary'
+      ? data.projects.find(project => project.primary)?.id ?? '@primary'
+      : source.board || source.id;
+    const group = groupChoices(data, scopeSourceId);
+    if (!group.some(project => project.id === source.id)) throw Error(copy.unconnected);
+    return {source, root:group[0].root, scopeSourceId, shared:group.length > 1};
+  }
+
+  return {handlers:{sources_list:async()=>list(await settings.get()),sources_set:save},resolveRoot,resolveProject};
 }

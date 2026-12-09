@@ -2,7 +2,7 @@
 
 Plan work in BB with a Backlog.md task board and the OpenSpec files that explain what needs to change. Select a card to see its assignees and acceptance criteria, or open a milestone to see which tasks are still in progress. A board can belong to one project or serve several checkouts.
 
-[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [5. Work from a spec](#5-work-from-a-spec) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
+[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [5. Work from a spec](#5-work-from-a-spec) · [Search and links](#search-and-links) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
 
 ## 1. Install the plugin
 
@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.3.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.4.0
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.3.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.3.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.4.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.4.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -138,6 +138,22 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 4. **Assign ready work.** When you authorize implementation, the coordinator gives each executor its card, checkout, permitted changes and acceptance criteria. Independent tasks can run in parallel when delegation is authorized. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
 
 5. **Check the result.** The assignee checks the acceptance criteria. The designated card writer records the evidence or blocker. The coordinator checks the saved result before marking the verified steps in `tasks.md`, then reviews the combined result against the approved change and follows the project's review and archive process.
+
+### Search and links
+
+Open **Search and links** on the board to search specifications, OpenSpec changes, tasks, milestones, documents and decisions. Select a result to see its connections in the center and the original text under **Source material**. Switch between **Graph** and **List** to browse the same connections. Select a connected item to read its source, including any decision date or status recorded there. On a shared board, **View project** filters tasks to the selected project and keeps the shared planning documents available.
+
+![Search results, a decision's connections and its original text on a fictional observatory board](screenshots/knowledge.png)
+
+#### Ask an agent
+
+In a BB session that exposes the `planning_knowledge` tool, ask a question such as “Why did we change how observation exports work, and which requirement applies now?” The tool searches the board connected to the thread's project. It can read a result and return its source and direct connections for the agent to cite.
+
+#### Open a source from Memory Explorer
+
+On a registered, connected board, select a source and choose **Copy link for Memory Explorer**. In **Settings > Memory**, paste the URL on its own line in a relevant entry for the project that owns the material. Keep a short summary and the source path in the entry so readers can find the file if they move to another BB address.
+
+Open the entry in Memory Explorer and follow the link to the exact item in Planning. The board must still be connected and the BB address must be reachable from your device. On desktop, the link may open in your default browser.
 
 ## Project colors and icons
 

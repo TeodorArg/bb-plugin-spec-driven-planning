@@ -6,6 +6,7 @@ export const enErrors = {
   stale: "The project list changed. Refresh it before saving.",
   distinctRoots: "Choose a different local folder for each project source.",
   unconnected: "This folder is not connected. Select its project in the board settings.",
+  ambiguousPlanningSource: "This project has multiple connected sources. Choose one planning source for the project in the board settings.",
   directory: "Select a project folder.",
   platform: "Installation requires macOS or Linux.",
   installRoot: "Select a connected board folder for installation.",

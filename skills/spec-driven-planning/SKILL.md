@@ -68,7 +68,9 @@ In BB's Rail layout, visible planning entries form a bottom group with a divider
 
 ## Work with a connected board
 
-Read the board and execution checkout instructions. Their ownership, task ID, write and verification rules take precedence throughout this workflow. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. If a primary board is configured, read a task by its public ID with `bb spec-driven-planning task TASK-ID --plain`.
+Read the board and execution checkout instructions. Their ownership, task ID, write and verification rules take precedence throughout this workflow. For a shared board, the planning files live in the board root while implementation may happen in a connected checkout. The board RPC accepts the selected root. On the configured primary board, `bb spec-driven-planning task TASK-ID --plain` reads a task by its public ID.
+
+Use `planning_knowledge` with `action: search` to find requirements, changes, decisions and other planning materials for the current BB project. Use `action: read` with the returned `id` and, for a specific artifact, its `path`. Check the original material before citing a decision or requirement. Use Memory summaries as context and follow their source pointers to the planning files.
 
 ### Review planning work
 

@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-spec-driven-planning",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -16,7 +16,7 @@
   },
   "bb": {
     "name": "Spec-Driven Planning",
-    "description": "Manage Backlog.md tasks on individual or shared boards and explore the OpenSpec changes behind them. Available in English and Russian.",
+    "description": "Search Backlog.md and OpenSpec, explore linked decisions and tasks in a graph, and open planning sources from BB Memory Explorer. Available in English and Russian.",
     "branding": {
       "icon": "ListTodo"
     },
@@ -26,6 +26,7 @@
   "bbMarketplace": {
     "category": "tasks-and-workflows",
     "screenshots": [
+      "./screenshots/knowledge.png",
       "./screenshots/navigation.png",
       "./screenshots/board.png",
       "./screenshots/openspec.png"

@@ -127,7 +127,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
    "$openspec" status --change observation-export
    ```
 
-   Ask the coordinator to inspect the existing export code and requirements, then draft the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
+   Ask the coordinator to assign an executor to inspect the existing export code and requirements and draft the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
 
    For a new or revised plan, specification, task, milestone, analysis or audit, the agent uses the bundled Ponytail review skill. It checks related drafts together against the request and the affected workflow, corrects grounded findings and continues to the next planning step. Existing boards pick up this behavior through the planning skill when a new agent session starts.
 

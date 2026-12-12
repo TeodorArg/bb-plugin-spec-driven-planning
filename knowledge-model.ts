@@ -164,6 +164,26 @@ export function buildKnowledge({ tasks, records, specs }: { tasks: Task[]; recor
   return { nodes, aliases, edges };
 }
 
+export function projectScopeKnowledge(graph: KnowledgeGraph, modules: readonly string[]): KnowledgeGraph {
+  const projects = new Set(modules);
+  const owned = new Set([...graph.nodes.values()]
+    .filter(node => node.module && projects.has(node.module)).map(node => node.id));
+  const included = new Set(owned);
+  for (const edge of graph.edges) {
+    const neighbor = owned.has(edge.from) ? edge.to : owned.has(edge.to) ? edge.from : undefined;
+    if (neighbor && !graph.nodes.get(neighbor)?.module) included.add(neighbor);
+  }
+  // A linked change also carries its confirmed link to the current specification.
+  for (const edge of graph.edges) {
+    if (edge.kind === 'changes' && included.has(edge.from)) included.add(edge.to);
+  }
+  return {
+    nodes: new Map([...graph.nodes].filter(([id]) => included.has(id))),
+    aliases: new Map([...graph.aliases].filter(([, id]) => included.has(id))),
+    edges: graph.edges.filter(edge => included.has(edge.from) && included.has(edge.to)),
+  };
+}
+
 export function knowledgeLinks(graph: KnowledgeGraph, id: string) {
   const selected = graph.aliases.get(id);
   return graph.edges.flatMap(edge => {

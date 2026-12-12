@@ -1,3 +1,5 @@
+.sdp .board-title { min-width: 0; overflow-wrap: anywhere; }
+.sdp .board-projects { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-block: 4px; }
 .sdp .source-picker { margin: 0 0 14px; }
 .sdp .source-switch, .sdp .source-actions { display:flex; align-items:end; flex-wrap:wrap; gap:8px; }
 .sdp .source-switch > label { flex: 1 1 260px; }

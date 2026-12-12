@@ -6,38 +6,31 @@ import { useBoardLocale } from './locales/board';
 import { Status, type Task } from './views';
 import './milestone-explorer.css';
 
-type Kind = 'milestones' | 'docs' | 'decisions';
+export type RecordKind = 'milestones' | 'docs' | 'decisions';
 type Props = {
-  records: PlanningRecord[]; tasks: Task[]; specs?: SourceFile[]; query: string; selectedPath?: string;
+  kind: RecordKind; records: PlanningRecord[]; tasks: Task[]; specs?: SourceFile[]; query: string; selectedPath?: string;
   visibleModules?: readonly string[];
   onRecord: (record: PlanningRecord, reveal?: boolean) => void; onTask: (task: Task) => void; onSpec?: (spec: SourceFile) => void;
 };
 
-const kinds: Kind[] = ['milestones', 'docs', 'decisions'];
 const milestoneStates: MilestoneState[] = ['active', 'completed', 'archived'];
 const noSpecs: SourceFile[] = [];
 
-export function MilestoneExplorer({records, tasks, specs = noSpecs, query, selectedPath, visibleModules, onRecord, onTask, onSpec}: Props) {
+export function MilestoneExplorer({kind, records, tasks, specs = noSpecs, query, selectedPath, visibleModules, onRecord, onTask, onSpec}: Props) {
   const copy = useBoardLocale() === 'ru' ? ru : en;
-  const [kind, setKind] = useState<Kind>('milestones');
   const [state, setState] = useState<MilestoneState>('active');
   const [map, setMap] = useState(false);
   const {nodes, unresolved} = useMemo(() => milestoneIndex(records, tasks, visibleModules), [records, tasks, visibleModules]);
-  const selected = records.find(record => record.path === selectedPath);
-  const selectedKind = selected?.kind;
   const selectedState = nodes.find(node => node.record.path === selectedPath)?.state;
   useEffect(() => {
-    if (kinds.includes(selectedKind as Kind)) {
-      setKind(selectedKind as Kind);
-      if (selectedState) setState(selectedState);
-    }
-  }, [selectedPath, selectedKind, selectedState]);
+    if (selectedState) setState(selectedState);
+  }, [selectedPath, selectedState]);
   const needle = query.toLowerCase().trim();
   const matches = (record: PlanningRecord) => !needle || [record.title, record.path, record.raw].some(value => value?.toLowerCase().includes(needle));
   const shown = nodes.filter(n => n.state === state && matches(n.record));
   const documents = records.filter(r => r.kind === kind && matches(r));
   const focus = shown.find(n => n.record.path === selectedPath) || shown[0];
-  const sources = map && focus && onSpec ? milestoneSourceFiles(focus.record, specs) : [];
+  const sources = map && focus && focus.record.path !== selectedPath && onSpec ? milestoneSourceFiles(focus.record, specs) : [];
   const groups = new Map<string, Task[]>();
   if (focus && map) for (const task of focus.tasks) {
     const status = task.status || '';
@@ -46,7 +39,6 @@ export function MilestoneExplorer({records, tasks, specs = noSpecs, query, selec
     groups.set(status, items);
   }
   return <section className="milestone-explorer">
-    <div className="milestone-switch">{kinds.map(key => <button key={key} aria-pressed={key === kind} onClick={() => setKind(key)}>{copy[key]}</button>)}</div>
     {kind === 'milestones' ? <>
       <p className="milestone-help">{copy.help}</p>
       <div className="milestone-controls">

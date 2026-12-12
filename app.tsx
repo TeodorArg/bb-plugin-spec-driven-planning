@@ -1,7 +1,7 @@
 import { TaskPeople, PriorityOptions } from './task-metadata';
 import { PortableTaskForm } from './PortableTaskForm';
 import { SpecExplorer } from './spec-explorer';
-import { MilestoneExplorer } from './milestone-explorer';
+import { MilestoneExplorer, type RecordKind } from './milestone-explorer';
 import { milestoneSourceFiles } from './milestone-model';
 import { KnowledgeExplorer, useKnowledgeCopy } from './knowledge-explorer';
 import { knowledge as knowledgeEn } from './locales/en/knowledge';
@@ -26,14 +26,27 @@ import { Kanban, Overview, Status, Tags, TaskTable, type Task } from './views';
 
 import { TaskEditor, type Draft } from './task-editor';
 type RecordDraft = { path: string; revision: string; raw: string; operationId: string };
+type View = 'overview' | 'board' | 'table' | RecordKind | 'openspec' | 'knowledge' | 'setup';
+type ProjectFocus = {projectId:string; name:string};
+type WorkspaceNavigation = { sourceRoot: string; focus?: ProjectFocus; view: View; knowledgeId?: string };
+const recordTypes = {milestones:'milestone',docs:'doc',decisions:'decision'} as const;
 
 function Board({initialSourceRoot='',scopeId,initialRecordId}:{initialSourceRoot?:string;scopeId?:string;initialRecordId?:string}) {
  const language = useSettings().values?.showRussian === true ? 'ru' : 'en';
- const [selection, setSelection] = useState<{sourceRoot: string; focus?: ProjectFocus}>({sourceRoot:initialSourceRoot});
- const select = (sourceRoot: string, focus?: ProjectFocus) => {
-  setSelection(last => last.sourceRoot === sourceRoot && last.focus?.projectId === focus?.projectId && last.focus?.name === focus?.name ? last : {sourceRoot, focus});
- };
- return <BoardLanguage.Provider value={language}><ProjectBoard key={selection.sourceRoot} {...selection} scopeId={scopeId} initialRecordId={selection.sourceRoot === initialSourceRoot ? initialRecordId : undefined} onSelect={select} /></BoardLanguage.Provider>;
+ const [navigation, setNavigation] = useState<WorkspaceNavigation>({
+  sourceRoot:initialSourceRoot, view:initialRecordId ? 'knowledge' : 'board', knowledgeId:initialRecordId,
+ });
+ const select = (sourceRoot: string, focus?: ProjectFocus) => setNavigation(last => {
+  if (last.sourceRoot !== sourceRoot || last.focus?.projectId !== focus?.projectId) {
+   return {sourceRoot, focus, view:last.view === 'knowledge' ? 'knowledge' : 'board'};
+  }
+  return last.focus?.name === focus?.name ? last : {...last, focus};
+ });
+ const setView = (view: View) => setNavigation(last => last.view === view ? last : {...last, view});
+ const showKnowledge = (knowledgeId: string, boardRoot?: string) => setNavigation(last => boardRoot
+  ? {sourceRoot:boardRoot, view:'knowledge', knowledgeId} : {...last, view:'knowledge', knowledgeId});
+ return <BoardLanguage.Provider value={language}><ProjectBoard key={navigation.sourceRoot} {...navigation}
+  scopeId={scopeId} onSelect={select} setView={setView} showKnowledge={showKnowledge} /></BoardLanguage.Provider>;
 }
 
 function ScopedBoard({sourceId,initialRecordId}:{sourceId:string;initialRecordId?:string}) {
@@ -67,15 +80,19 @@ function BoardRoute({subPath = ''}: {subPath?:string}) {
  return <section className="sdp"><p role="alert">{copy.invalidLink}</p></section>;
 }
 
-type ProjectFocus = {projectId:string; name:string};
-type SourceSelection = {sourceRoot: string; scopeId?:string; initialRecordId?:string; focus?: ProjectFocus; onSelect: (root: string, focus?: ProjectFocus) => void};
+type WorkspaceProps = WorkspaceNavigation & {
+ scopeId?: string;
+ onSelect: (root: string, focus?: ProjectFocus) => void;
+ setView: (view: View) => void;
+ showKnowledge: (path: string, boardRoot?: string) => void;
+};
 
-function ProjectBoard({sourceRoot, scopeId, initialRecordId, focus, onSelect}: SourceSelection) {
- const state = useBoardData(sourceRoot,scopeId);
- return <BoardWorkspace key={state.workspaceKey} sourceRoot={sourceRoot} scopeId={scopeId} initialRecordId={initialRecordId} focus={focus} onSelect={onSelect} {...state} />;
+function ProjectBoard(props: WorkspaceProps) {
+ const state = useBoardData(props.sourceRoot,props.scopeId);
+ return <BoardWorkspace key={state.workspaceKey} {...props} {...state} />;
 }
 
-function BoardWorkspace({board, setup, connection, reload, error: loadError, sourceRoot, scopeId, initialRecordId, focus, onSelect}: ReturnType<typeof useBoardData> & SourceSelection) {
+function BoardWorkspace({board, setup, connection, reload, error: loadError, sourceRoot, scopeId, focus, onSelect, view, setView, knowledgeId, showKnowledge}: ReturnType<typeof useBoardData> & WorkspaceProps) {
  const t = useBoardCopy();
  const knowledgeCopy = useKnowledgeCopy();
  const locale = useBoardLocale();
@@ -84,8 +101,7 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const projects: ProjectMap = board?.projects ?? {};
  const modules: string[] = board?.projectModules ?? [];
  const defaultModule = board?.defaultModule || modules[0] || '';
- const [selected, setSelected] = useState(''), [module, setModule] = useState(''), [query, setQuery] = useState(''), [statusFilter, setStatusFilter] = useState(''), [showDone, setShowDone] = useState(false), [view, setView] = useState(initialRecordId ? 'knowledge' : 'board');
- const [knowledgeId, setKnowledgeId] = useState(initialRecordId);
+ const [selected, setSelected] = useState(''), [module, setModule] = useState(''), [query, setQuery] = useState(''), [statusFilter, setStatusFilter] = useState<string>(), [showDone, setShowDone] = useState(false);
  const [actor, setActor] = useState(''), [pending, setPending] = useState(false), [record, setRecord] = useState<any>(null), [recordDraft, setRecordDraft] = useState<RecordDraft | null>(null), [recordConflict, setRecordConflict] = useState<any>(null);
  const recordArticle = useRef<HTMLElement>(null);
  const [recordFocus, setRecordFocus] = useState(0);
@@ -106,7 +122,7 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const initializedCatalog = useRef(false);
  const [portableForm,setPortableForm] = useState<{board:NonNullable<typeof board>; task?:Task} | null>(null);
  const [createOpen, setCreateOpen] = useState(false);
- const [recordKind, setRecordKind] = useState('doc'), [recordTitle, setRecordTitle] = useState(''), [recordSource, setRecordSource] = useState('');
+ const [recordTitle, setRecordTitle] = useState(''), [recordSource, setRecordSource] = useState('');
  const operationIds = useRef(new Map<string, string>());
  const operationId = (key: string) => { if (!operationIds.current.has(key)) operationIds.current.set(key, crypto.randomUUID()); return operationIds.current.get(key)!; };
  useEffect(() => { if (board?.projectOperations && board.catalog && !initializedCatalog.current) { setNewAssignee((board.catalog.defaultAssignee ?? []).join(', ')); initializedCatalog.current = true; } }, [board]);
@@ -120,15 +136,29 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const matchingName = focus && Object.keys(projects).filter(key => !projects[key].projectId && projects[key].name.toLowerCase() === focus.name.toLowerCase());
  const focusedModules = matchingId?.length ? matchingId : matchingName?.length === 1 ? matchingName : [];
  const createProject = focus && focusedModules.length === 1 ? focusedModules[0] : createModule || defaultModule;
- const taskView = ['board', 'table', 'overview'].includes(view);
+ const tasksSection = view === 'board' || view === 'table';
+ const taskView = tasksSection || view === 'overview';
+ const recordsView = view === 'milestones' || view === 'docs' || view === 'decisions';
+ const materialsView = recordsView || view === 'openspec';
  const search = query.toLowerCase().trim();
- const visible = tasks.filter(t => (showDone || t.storage === 'active' && t.status !== 'Done') && (!focus || focusedModules.includes(t.module)) && (!module || t.module === module) && (!statusFilter || t.status === statusFilter) && (!search || [t.publicId,projectName(projects, t.module),t.title,t.body,t.fields.labels,t.fields.assignee,t.fields.priority].join(' ').toLowerCase().includes(search)));
+ const matchingTasks = taskView ? tasks.filter(task =>
+  (!focus || focusedModules.includes(task.module)) && (!module || task.module === module) &&
+  (!search || [task.publicId, projectName(projects, task.module), task.title, task.body, task.fields.labels, task.fields.assignee, task.fields.priority].join(' ').toLowerCase().includes(search))
+ ) : [];
+ const visible = matchingTasks.filter(task =>
+  (showDone || task.storage === 'active' && task.status !== 'Done') && (statusFilter === undefined || task.status === statusFilter)
+ );
  const parentIds = new Map(tasks.map(t => [t.id, t.publicId]));
  const leaveDraft = () => {
   if (pending) return false;
   if (!draft && !recordDraft && !portableForm) return true;
   setError(t.saveDraftFirst);
   return false;
+ };
+ const changeView = (next: View) => {
+  if (next === view || !leaveDraft()) return;
+  setView(next);
+  setRecord(null);
  };
  const selectTask = (id: string, project: string) => {
   setSelected(id); setRecord(null); setTargetModule(modules.includes(project) ? project : defaultModule);
@@ -138,6 +168,14 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const choose = (t: Task) => {
   if (pending || t.publicId === selected || !leaveDraft()) return;
   selectTask(t.publicId, t.module);
+ };
+ const openStatus = (status: string, task?: Task) => {
+  if (!leaveDraft()) return;
+  setStatusFilter(status);
+  if (status === 'Done' || matchingTasks.some(match => match.status === status && match.storage !== 'active')) setShowDone(true);
+  if (task) selectTask(task.publicId, task.module);
+  else setSelected('');
+  setView('board');
  };
  const start = (key: string, kind: 'field' | 'section', value: any) => {
   if (!task || pending) return;
@@ -191,12 +229,14 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
   } catch (e) { setError(String(e)); } finally { setPending(false); }
  };
  const createRecord = async () => {
-  if (!leaveDraft()) return;
-  const requestKey = 'record:' + JSON.stringify({recordKind,recordTitle,recordSource});
+  if (!recordsView || !leaveDraft()) return;
+  const kind = recordTypes[view];
+  const sourcePath = view === 'milestones' ? recordSource : '';
+  const requestKey = 'record:' + JSON.stringify({kind,recordTitle,sourcePath});
   setPending(true); setError('');
   try {
-   const result = await rpc.call('record_create', { expectedRoot: board.root, kind: recordKind as 'doc' | 'decision' | 'milestone', title: recordTitle, actor, ...(recordSource ? {sourcePath:recordSource} : {}), operationId: operationId(requestKey) });
-   operationIds.current.delete(requestKey); setRecordTitle(''); setRecordSource(''); await reload();
+   const result = await rpc.call('record_create', { expectedRoot: board.root, kind, title: recordTitle, actor, ...(sourcePath ? {sourcePath} : {}), operationId: operationId(requestKey) });
+   operationIds.current.delete(requestKey); setRecordTitle(''); if (sourcePath) setRecordSource(''); await reload();
    const createdPath = result.path ?? result.changed?.find((p: string) => /^backlog\/(docs|decisions|milestones)\//.test(p));
    if (createdPath) setRecord({ path: createdPath, raw: result.raw ?? '', title: recordTitle, revision: result.revision });
   } catch (e) { setError(String(e)); } finally { setPending(false); }
@@ -211,23 +251,35 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
  const acDraft = draft?.key === 'acceptance criteria' ? draft : queuedDrafts.find(d => d.key === 'acceptance criteria');
  const ac = acDraft ? String(acDraft.value) : task?.sections['acceptance criteria'] ?? '';
  const currentRecord = record && (view === 'openspec' ? board?.specs : board?.records)?.find((r: any) => r.path === record.path) || (recordDraft ? record : null);
- const milestoneSources = view === 'records' && currentRecord?.kind === 'milestones'
+ const milestoneSources = view === 'milestones' && currentRecord?.kind === 'milestones'
   ? milestoneSourceFiles(currentRecord, board?.specs ?? []) : [];
  const threads = Array.isArray(board?.threads) ? board.threads : board?.threads?.threads ?? [];
  const documentThread = threads.find((t: any) => t.environmentId === board?.environmentId && task?.history.some(e => e.actor?.endsWith(t.id))) ?? threads.find((t: any) => t.environmentId === board?.environmentId);
  const documentContext = (relative: string) => board?.environmentId && documentThread ? {threadId:documentThread.id,rootPath:board.root,target:{kind:'workspace' as const,environmentId:board.environmentId,path:relative}} : undefined;
  const sourceLink = (relative: string) => board?.environmentId ? <FileLink target={{kind:'workspace',environmentId:board.environmentId,path:relative}}>{t.openFile}</FileLink> : null;
  const openKnowledge = (path: string) => {
-  if (!leaveDraft()) return;
-  setKnowledgeId(path);
-  setView('knowledge');
+  if (leaveDraft()) showKnowledge(path);
  };
+ const mainViews = [
+  {key:'overview', label:t.overview, active:view === 'overview'},
+  {key:'board', label:t.tasks, active:tasksSection},
+  {key:'milestones', label:t.materials, active:materialsView},
+  {key:'knowledge', label:knowledgeCopy.graph, active:view === 'knowledge'},
+ ] as const;
+ const subViews = tasksSection
+  ? [['board',t.board],['table',t.table]] as const
+  : [['milestones',t.milestones],['docs',t.documents],['decisions',t.decisions],['openspec',t.specifications]] as const;
  return <div className="sdp" lang={locale} data-bb-plugin="spec-driven-planning" data-bb-plugin-root="spec-driven-planning">
-  <header><div><h1>Spec-Driven Planning</h1>{board?.boardAppearance && <ProjectBadge projects={{board:board.boardAppearance}} project="board"/>}<p className="subtitle">{t.subtitle}{board && !canWrite && !board.portableWrites && t.readOnly}</p></div><div className="sync" role="status" data-connected={!!board && connection === 'connected' && !loadError}>{!!board && connection === 'connected' && !loadError ? t.connected : board ? t.lastUpdated : t.waiting}<small>{board?.confirmedAt && new Date(board.confirmedAt).toLocaleString(locale)}</small></div></header>
-  <SourcePicker showRussian={locale === 'ru'} scopeId={scopeId} appearances={{...projects,...(board?.boardAppearance ? {board:board.boardAppearance} : {})}} selected={sourceRoot} onSelect={(root, project) => { if (leaveDraft()) onSelect(root, project); }} canChange={leaveDraft} />
-  {board && <nav aria-label={t.views}>{[['board', t.board], ['table', t.table], ['overview', t.overview], ['openspec', 'OpenSpec'], ['records', t.records], ['knowledge', knowledgeCopy.view], ['setup', t.setup]].map(([key, label]) => <button className={view === key ? 'chosen' : ''} aria-current={view === key ? 'page' : undefined} key={key} onClick={() => { if (leaveDraft()) { setView(key); setRecord(null); } }}>{label}</button>)}</nav>}
+  <SourcePicker showRussian={locale === 'ru'} scopeId={scopeId} appearances={projects} boardAppearance={board?.boardAppearance} selected={sourceRoot}
+   renderHeader={badges => <header>
+    <div className="board-title"><h1>Spec-Driven Planning</h1>{badges}<p className="subtitle">{t.subtitle}{board && !canWrite && !board.portableWrites && t.readOnly}</p></div>
+    <div className="sync" role="status" data-connected={!!board && connection === 'connected' && !loadError}>{!!board && connection === 'connected' && !loadError ? t.connected : board ? t.lastUpdated : t.waiting}<small>{board?.confirmedAt && new Date(board.confirmedAt).toLocaleString(locale)}</small></div>
+   </header>}
+   onSelect={(root, project) => { if (leaveDraft()) onSelect(root, project); }} canChange={leaveDraft}
+   onSetup={setup ? () => changeView('setup') : undefined} setupActive={setupView} />
+  {board && <nav aria-label={t.views}>{mainViews.map(({key,label,active}) => <button type="button" className={active ? 'chosen' : ''} aria-current={active ? 'page' : undefined} key={key} onClick={() => { if (!active) changeView(key); }}>{label}</button>)}</nav>}
   {(error || loadError) && <div role="alert" className="error">{error || loadError}{loadError && <small>{t.reconnecting}</small>}</div>}
-  {initialRecordId && (loadError || setup && !setup.backlogReady) && <p className="id">{initialRecordId}</p>}
+  {view === 'knowledge' && knowledgeId && (loadError || setup && !setup.backlogReady) && <p className="id">{knowledgeId}</p>}
   {((!board && loadError && (draft || recordDraft)) || (board && draft && !task)) && <div className="editor">
    <p>{board ? t.missingDraftTask : t.draftOnDisconnect}</p>
    {[...queuedDrafts, ...(draft ? [draft] : [])].map(item => <div key={item.key}><strong>{item.key}</strong><pre>{typeof item.value === 'string' ? item.value : JSON.stringify(item.value, null, 2)}</pre></div>)}
@@ -236,30 +288,38 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
    }}>{t.discard}</button>
   </div>}
   {portableForm && <PortableTaskForm board={portableForm.board} task={portableForm.task} projects={portableForm.board.projects} defaultProject={focus ? createProject : ''} fixedProject={!!focus} disabled={!board?.portableWrites} onCancel={() => {setPortableForm(null); setError('');}} onSaved={async (id,project) => {
-    setPortableForm(null); await reload(); selectTask(id,project); setQuery(''); setStatusFilter(''); setModule(''); setShowDone(true);
+    setPortableForm(null); await reload(); selectTask(id,project); setQuery(''); setStatusFilter(undefined); setModule(''); setShowDone(true);
   }} />}
   {setupView && <ProjectSetup showRussian={locale === 'ru'} status={setup} refresh={reload} />}
   {!setup && !loadError && <p role="status">{t.loading}</p>}
-  {!setupView && board && <>{view !== 'knowledge' && <div className="toolbar">
+  {!setupView && board && <>{(tasksSection || materialsView) && <div className="board-subnav" role="group" aria-label={tasksSection ? t.tasks : t.materials}>
+   {subViews.map(([key,label]) => <button type="button" aria-pressed={view === key} key={key} onClick={() => changeView(key)}>{label}</button>)}
+  </div>}
+  {view !== 'knowledge' && <div className="toolbar">
    <label className="grow">{t.search}<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={taskView ? t.searchTasks : t.searchRecords} /></label>
    {taskView && !focus && filterModules.length > 0 && <label>{t.project}<select value={module} onChange={e => setModule(e.target.value)}><option value="">{t.allProjects}</option>{filterModules.map(m => <option key={m} value={m}>{projectName(projects,m)}</option>)}</select></label>}
-   {taskView && <><label>{t.status}<select aria-label={t.statusFilter} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); if (e.target.value === 'Done') setShowDone(true); }}><option value="">{t.allStatuses}</option>{statuses.filter(Boolean).map(s => <option key={s}>{s}</option>)}</select></label><label className="check"><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} />{t.includeClosed}</label></>}
-   {canWrite && ['board','table','records'].includes(view) && <label>{t.editAuthor}<input value={actor} onChange={e => setActor(e.target.value)} placeholder={t.authorName} /></label>}
+   {tasksSection && <><label>{t.status}<select aria-label={t.statusFilter} value={statusFilter === undefined ? '' : 'status:' + statusFilter} onChange={e => {
+    const status = e.target.value ? e.target.value.slice('status:'.length) : undefined;
+    setStatusFilter(status);
+    if (status === 'Done') setShowDone(true);
+   }}><option value="">{t.allStatuses}</option>{statuses.map(status => <option key={status} value={'status:' + status}>{status || t.noStatus}</option>)}</select></label><label className="check"><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} />{t.includeClosed}</label></>}
+   {canWrite && (tasksSection || recordsView) && <label>{t.editAuthor}<input value={actor} onChange={e => setActor(e.target.value)} placeholder={t.authorName} /></label>}
   </div>}
-  {view === 'knowledge' && <KnowledgeExplorer key={JSON.stringify([focus?.projectId, knowledgeId])} root={board.root}
-    tasks={focus ? tasks.filter(task => focusedModules.includes(task.module)) : tasks}
+  {view === 'knowledge' && <KnowledgeExplorer root={board.root}
+    tasks={tasks} projectModules={focus ? focusedModules : undefined}
     records={board.records ?? []} specs={board.specs ?? []} initialId={knowledgeId}
+    onOpenBoardRecord={focus ? path => showKnowledge(path, board.root) : undefined}
     sourceLink={sourceLink} documentContext={documentContext} />}
-  {taskView && focus && !visible.length && <p className="empty-state">{t.emptyProject(focus.name)}</p>}
-  {view === 'overview' && board && <Overview tasks={visible} statuses={statuses} openStatus={status => { if (leaveDraft()) { setStatusFilter(status); setView('board'); } }} openTask={t => { if (leaveDraft()) { choose(t); setView('board'); } }} />}
-  {(view === 'board' || view === 'table') && <>
+  {tasksSection && focus && !visible.length && <p className="empty-state">{t.emptyProject(focus.name)}</p>}
+  {view === 'overview' && <Overview tasks={matchingTasks} statuses={statuses} openStatus={openStatus} openTask={task => openStatus(task.status, task)} />}
+  {tasksSection && <>
    {board.portableWrites && view === 'board' && !portableForm && (!focus || focusedModules.length === 1) && <button onClick={() => {if (leaveDraft()) setPortableForm({board});}}>{t.newTask}</button>}
    {canWrite && modules.length > 0 && view === 'board' && (!focus || focusedModules.length === 1) && <details className="create-task" open={createOpen} onToggle={e => setCreateOpen(e.currentTarget.open)}><summary>{t.createTask}</summary>
    {taskSource && <p className="source-context">{t.specSource} <code>{taskSource}</code></p>}<form className="new-task" onSubmit={e => { e.preventDefault(); void create(); }}><label className="grow">{t.newTask}<input value={newTitle} onChange={e => setNewTitle(e.target.value)} required /></label><label>{t.taskProject}<select disabled={!!focus && focusedModules.length === 1} value={createProject} onChange={e => setCreateModule(e.target.value)}>{modules.map(m => <option key={m} value={m}>{projectName(projects,m)}</option>)}</select></label><label>{t.parent}<input value={newParent} onChange={e => setNewParent(e.target.value)} placeholder={t.parentId} /></label><label>{t.assignees}<input required={requireMetadata} value={newAssignee} onChange={e => setNewAssignee(e.target.value)} placeholder={t.commaSeparated} /></label><label>{t.priority}<select required={requireMetadata} value={newPriority} onChange={e => setNewPriority(e.target.value)}><option value="">{t.select}</option><PriorityOptions priorities={board?.catalog?.priorities ?? []} /></select></label><label>{t.labels}<select required={requireMetadata} multiple size={3} value={newLabels} onChange={e => setNewLabels(Array.from(e.target.selectedOptions, o => o.value))}>{board?.catalog?.labels?.map((l: string) => <option key={l}>{l}</option>)}</select></label><label>{t.milestone}<select value={newMilestone} onChange={e => setNewMilestone(e.target.value)}><option value="">{t.selectMilestone}</option>{board?.catalog?.milestones?.map((m: any) => <option key={m.id} value={m.id}>{m.title} ({m.id})</option>)}</select></label>{needsException && <label>{t.milestoneException}<input required value={milestoneException} onChange={e => setMilestoneException(e.target.value)} /></label>}<button type="submit" disabled={!canCreate || pending}>{t.create}</button></form></details>}
    {board && <div className="workspace">
     {view === 'table'
      ? <TaskTable projects={projects} tasks={visible} selected={selected} choose={choose} />
-     : <Kanban projects={projects} tasks={visible} selected={selected} choose={choose} statuses={statusFilter ? [statusFilter] : statuses} parentIds={parentIds} />}
+     : <Kanban projects={projects} tasks={visible} selected={selected} choose={choose} statuses={statusFilter === undefined ? statuses : [statusFilter]} parentIds={parentIds} />}
     {task && <aside aria-label={t.task + ' ' + task.publicId}><div className="detail-head"><span className="id">{task.publicId}</span><button onClick={() => { if (leaveDraft()) setSelected(''); }}>{t.close}</button></div><h2>{task.title}</h2><ProjectBadge projects={projects} project={task.module} /><Status status={task.status} /><Tags task={task} /><TaskPeople task={task} />{board.portableWrites && !portableForm && task.storage === 'active' && !task.errors.length && <button onClick={() => {if (leaveDraft()) setPortableForm({board,task});}}>{t.editPortableTask}</button>}{sourceLink(task.path)}
      <div className="edit-actions"><button type="button" onClick={() => openKnowledge(task.path)}>{knowledgeCopy.open}</button></div>
      {canWrite && <><p>{task.fields.source_id && <>{t.sourceTask} {task.fields.source_id}</>}</p><label>{t.status}<select aria-label={t.taskStatus} value={statusDraft?.id === task.publicId ? statusDraft.value : task.status} disabled={pending || task.storage.startsWith('archived')} onChange={e => start('status', 'field', e.target.value)}>{board.statuses.map((s: string) => <option key={s}>{s}</option>)}</select></label></>}
@@ -283,18 +343,21 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
     </aside>}
    </div>}
   </>}
-  {canWrite && view === 'records' && recordSource && <p className="source-context">{t.specSource} <code>{recordSource}</code></p>}
-  {canWrite && view === 'records' && <form className="record-create" onSubmit={e => { e.preventDefault(); void createRecord(); }}><label>{t.newRecord}<select value={recordKind} onChange={e => setRecordKind(e.target.value)}><option value="doc">{t.document}</option><option value="decision">{t.decision}</option><option value="milestone">{t.milestone}</option></select></label><label className="grow">{t.title}<input required value={recordTitle} onChange={e => setRecordTitle(e.target.value)} /></label><button type="submit" disabled={pending || !actor.trim() || !recordTitle.trim()}>{t.createRecord}</button></form>}
-  {board && (view === 'records' || view === 'openspec') && <div className="records"><section>{view === 'openspec'
+  {canWrite && view === 'milestones' && recordSource && <p className="source-context">{t.specSource} <code>{recordSource}</code></p>}
+  {canWrite && recordsView && <form className="record-create" onSubmit={e => { e.preventDefault(); void createRecord(); }}>
+   <label className="grow">{t.title}<input required value={recordTitle} onChange={e => setRecordTitle(e.target.value)} /></label>
+   <button type="submit" disabled={pending || !actor.trim() || !recordTitle.trim()}>{t.createRecord}</button>
+  </form>}
+  {board && materialsView && <div className="records"><section>{view === 'openspec'
     ? <SpecExplorer onClearSearch={() => setQuery('')} specs={board.specs} query={search} selectedPath={currentRecord?.path} onSelect={chooseRecord} showRussian={locale === 'ru'} />
-    : <MilestoneExplorer records={board.records} tasks={tasks} visibleModules={focus ? focusedModules : undefined} query={search} selectedPath={currentRecord?.path} onRecord={chooseRecord} specs={board.specs} onSpec={value => openSpec(value, true)} onTask={task => {
+    : <MilestoneExplorer kind={view} records={board.records} tasks={tasks} visibleModules={focus ? focusedModules : undefined} query={search} selectedPath={currentRecord?.path} onRecord={chooseRecord} specs={board.specs} onSpec={value => openSpec(value, true)} onTask={task => {
       if (!leaveDraft()) return;
-      setQuery(''); setModule(''); setStatusFilter(''); setShowDone(true); setView('board'); selectTask(task.publicId, task.module);
+      setQuery(''); setModule(''); setStatusFilter(undefined); setShowDone(true); setView('board'); selectTask(task.publicId, task.module);
     }} />}</section>
     <article ref={recordArticle} tabIndex={-1} aria-label={currentRecord?.title}>
     {currentRecord ? <><p className="id">{currentRecord.path}</p>{sourceLink(currentRecord.path)}<div className="edit-actions"><button type="button" onClick={() => openKnowledge(currentRecord.path)}>{knowledgeCopy.open}</button></div>
     {milestoneSources.length > 0 && <section className="related"><h3>{t.relatedSpecs}</h3>{milestoneSources.map(value => <button key={value.path} onClick={() => openSpec(value, true)}>{value.path}</button>)}</section>}
-    {canWrite && view === 'openspec' && <div className="edit-actions"><button onClick={() => { setCreateOpen(true); setTaskSource(currentRecord.path); setNewTitle(currentRecord.title); setNewParent(''); setQuery(''); setView('board'); setRecord(null); }}>{t.createTaskFromSource}</button><button onClick={() => { setRecordSource(currentRecord.path); setRecordKind('milestone'); setRecordTitle(currentRecord.title); setQuery(''); setView('records'); setRecord(null); }}>{t.createMilestoneFromSource}</button></div>}{canWrite && view === 'records' && currentRecord.storage !== 'archived' && !recordDraft && <button disabled={pending || !currentRecord.revision} onClick={() => { setRecordDraft({ path: currentRecord.path, revision: currentRecord.revision, raw: currentRecord.raw, operationId: crypto.randomUUID() }); setRecordConflict(null); }}>{t.editRecord}</button>}{recordDraft && <div className="editor"><label>{t.recordContent}<textarea disabled={pending} rows={22} value={recordDraft.raw} onChange={e => setRecordDraft({ ...recordDraft, raw: e.target.value })} /></label>{recordConflict && <div className="error" role="alert"><b>{t.recordConflict}</b><pre>{recordConflict.raw}</pre><button onClick={() => { setRecordDraft({ ...recordDraft, revision: recordConflict.revision }); setRecordConflict(null); }}>{t.useRecordVersion}</button></div>}<button disabled={pending || !actor.trim() || !!recordConflict} onClick={() => void saveRecord()}>{t.saveRecord}</button><button disabled={pending} onClick={() => { setRecordDraft(null); setRecordConflict(null); }}>{t.discard}</button></div>}{currentRecord.errors?.length ? <><p role="alert" className="error">{currentRecord.errors.join(' ')}</p><pre>{currentRecord.raw}</pre></> : <Markdown content={currentRecord.raw} experimental_document={documentContext(currentRecord.path)} />}</> : <p>{view === 'openspec' ? t.chooseSpec : t.chooseRecord}</p>}</article></div>}
+    {canWrite && view === 'openspec' && <div className="edit-actions"><button onClick={() => { setCreateOpen(true); setTaskSource(currentRecord.path); setNewTitle(currentRecord.title); setNewParent(''); setQuery(''); setView('board'); setRecord(null); }}>{t.createTaskFromSource}</button><button onClick={() => { setRecordSource(currentRecord.path); setRecordTitle(currentRecord.title); setQuery(''); setView('milestones'); setRecord(null); }}>{t.createMilestoneFromSource}</button></div>}{canWrite && recordsView && currentRecord.storage !== 'archived' && !recordDraft && <button disabled={pending || !currentRecord.revision} onClick={() => { setRecordDraft({ path: currentRecord.path, revision: currentRecord.revision, raw: currentRecord.raw, operationId: crypto.randomUUID() }); setRecordConflict(null); }}>{t.editRecord}</button>}{recordDraft && <div className="editor"><label>{t.recordContent}<textarea disabled={pending} rows={22} value={recordDraft.raw} onChange={e => setRecordDraft({ ...recordDraft, raw: e.target.value })} /></label>{recordConflict && <div className="error" role="alert"><b>{t.recordConflict}</b><pre>{recordConflict.raw}</pre><button onClick={() => { setRecordDraft({ ...recordDraft, revision: recordConflict.revision }); setRecordConflict(null); }}>{t.useRecordVersion}</button></div>}<button disabled={pending || !actor.trim() || !!recordConflict} onClick={() => void saveRecord()}>{t.saveRecord}</button><button disabled={pending} onClick={() => { setRecordDraft(null); setRecordConflict(null); }}>{t.discard}</button></div>}{currentRecord.errors?.length ? <><p role="alert" className="error">{currentRecord.errors.join(' ')}</p><pre>{currentRecord.raw}</pre></> : <Markdown content={currentRecord.raw} experimental_document={documentContext(currentRecord.path)} />}</> : <p>{view === 'openspec' ? t.chooseSpec : t.chooseRecord}</p>}</article></div>}
  </>}
  </div>;
 }

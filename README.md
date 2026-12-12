@@ -2,7 +2,7 @@
 
 Plan work in BB with a Backlog.md task board and the OpenSpec files that explain what needs to change. Select a card to see its assignees and acceptance criteria, or open a milestone to see which tasks are still in progress. A board can belong to one project or serve several checkouts.
 
-[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [5. Work from a spec](#5-work-from-a-spec) · [Search and links](#search-and-links) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
+[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [Overview](#overview) · [5. Work from a spec](#5-work-from-a-spec) · [Graph and source links](#graph-and-source-links) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
 
 ## 1. Install the plugin
 
@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.5.1
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.6.0
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.5.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.5.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.6.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.6.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -53,15 +53,13 @@ In the plugin settings, open **Project navigation shortcuts**, select the own bo
 
 In BB's **Rail** layout, visible planning entries form a group at the bottom, above More and Settings, with a divider above the group. The general planning entry precedes the board shortcuts. Other destinations and the existing order of your board shortcuts are preserved. **Top list** keeps its standard layout.
 
-![A separate planning group at the bottom of the navigation rail, with general planning and two example boards](screenshots/navigation.png)
-
 Each shortcut opens one parent board. **View project** lists that parent and only the connected projects sharing its board. A neighboring independent board has its own shortcut. The full connection editor stays in the plugin settings; **Configure projects** on a project page opens settings.
 
 Project names and route identity come from the registered BB checkout. The board heading, selected-project badge, Kanban cards, table and task details use ThreadPalette's current names and appearance on the next successful board refresh. Navigation labels and icons are read when the plugin loads; reload the plugin after renaming a project or changing its navigation icon. Task files keep their project identity and do not store a second copy of the appearance settings.
 
 ## 3. Set up a board
 
-In **Setup**, check the **Board folder**, choose **Set up project** and wait for completion. From a terminal, you can run the same setup for the connected default board with one command.
+Open **Board setup** beside the project selector, check the **Board folder** and choose **Set up project**. From a terminal, you can run the same setup for the connected default board with one command.
 
 ```sh
 bb spec-driven-planning setup
@@ -85,10 +83,18 @@ For a Git-backed board, use its existing CLI or its configured project adapter. 
 
 ## 4. Create and edit a task
 
-1. On a newly set up board, choose **Board > New task** and enter a title, such as “Export a night of observations”.
+1. On a newly set up board, choose **Tasks > Board > New task** and enter a title, such as “Export a night of observations”.
 2. Choose a priority and enter the assignee's name. On a shared board, check **Task project**. If the form requires labels, select at least one. For a required milestone, select it or enter the approval reference for an exception.
 3. Select **Create**. Open the new card and choose **Edit task**. Change its status, title, priority or assignees, then select **Save**.
-4. Use **Table** to compare assignees, priorities and labels across cards. Open **Overview** for the distribution by status and the list of blocked tasks. High, Medium and Low use red, amber and green badges. The priority menus also support your board's custom values.
+4. Use **Tasks > Table** to compare assignees, priorities and labels across cards. Open **Overview** for the matching task count, checklist progress, distribution by status and blocked tasks. High, Medium and Low use red, amber and green badges. The priority menus also support your board's custom values.
+
+Child cards show **Subtask of** with their parent task ID on the board. The standard project, status, priority, label and milestone selects use the board's available values.
+
+### Overview
+
+Open **Overview** for a compact status summary of the tasks matching the current filters. Select a status row to open that filtered board view, or select a blocked task to open its details. The blocked-task list also shows a recorded child blocker when the task contains one.
+
+![Overview with task counts, status rows and blocked tasks in a fictional observatory project](screenshots/overview.png)
 
 For a task with a milestone and acceptance criteria, you can use the local CLI from the board folder. On a shared board, add `--project Telescope` to the create command, using the project's configured name.
 
@@ -121,7 +127,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
    "$openspec" status --change observation-export
    ```
 
-   Ask the coordinator to inspect the existing export code and requirements, then draft the change and its numbered steps. In **OpenSpec**, open the proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
+   Ask the coordinator to inspect the existing export code and requirements, then draft the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
 
    For a new or revised plan, specification, task, milestone, analysis or audit, the agent uses the bundled Ponytail review skill. It checks related drafts together against the request and the affected workflow, corrects grounded findings and continues to the next planning step. Existing boards pick up this behavior through the planning skill when a new agent session starts.
 
@@ -133,17 +139,19 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 
 3. **Turn approved steps into cards.** The coordinator matches the approved steps to existing cards and creates any missing work. Use a milestone when a separate outcome needs several cards managed together. Reuse it for related approved changes that contribute to the same outcome. Give each new milestone a short goal and a link to its OpenSpec source. For example, a **Share observations** milestone could include a CSV export parent card and separate child cards for generating and downloading the file. The first child's acceptance checklist could include “The CSV contains every observation from the selected night.” Record dependencies where one card needs another's result.
 
-   Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. In **Milestones, documents and decisions**, choose **Active**, **Completed** or **Archived**, then open a milestone to read its document and follow any OpenSpec links. Use **Task map** to see the goal and linked work grouped by status.
+   Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. In **Materials > Milestones**, choose **Active**, **Completed** or **Archived**, then open a milestone to read its document and follow any OpenSpec links. Use **Task map** to see the goal and linked work grouped by status.
 
 4. **Assign ready work.** When you authorize implementation, the coordinator gives each executor its card, checkout, permitted changes and acceptance criteria. Independent tasks can run in parallel when delegation is authorized. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
 
 5. **Check the result.** The assignee checks the acceptance criteria, and the designated card writer records the evidence or blocker. The coordinator checks the saved result, marks the verified steps in `tasks.md` and follows the project's review and archive process for the change. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Archiving the milestone is a separate Backlog action.
 
-### Search and links
+### Graph and source links
 
-Open **Search and links** to find specifications, OpenSpec changes, tasks, milestones, documents and decisions. Select a result to see its connections and the original text under **Source material**.
+Open **Graph** to see the selected board's planning materials and their links. Search by title, ID or source text, or filter the canvas by material type. Switch to **List** to browse materials by name.
 
-In **Graph**, use the zoom controls, drag the background to pan and drag a node to move it. Select a node to open its source or choose the exact file when several connections point to the same item. Use **Reset view** to return to the starting view. In **List**, inspect the evidence for each connection and follow the same source links. On a shared board, **View project** filters tasks to the selected project and keeps the shared planning documents available.
+Select a node to open its source and see the type, direction and evidence for each link. If several links point to different files in a change, each link leads to its exact file. Use the zoom controls, drag the background to pan or drag a node to move it. **Reset view** fits the overview again.
+
+On a shared board, **View project** keeps the Graph section open and switches to the selected project's tasks, assigned records and linked shared sources. Select the parent board to return to the full overview.
 
 ![An observation export task and its 2D graph of linked materials on a fictional observatory board](screenshots/knowledge.png)
 
@@ -153,7 +161,7 @@ In a BB session that exposes the `planning_knowledge` tool, ask a question such 
 
 #### Open a source from Memory Explorer
 
-On a registered, connected board, select a source and choose **Copy link for Memory Explorer**. In **Settings > Memory**, paste the URL on its own line in a relevant entry for the project that owns the material. Keep a short summary and the source path in the entry so readers can find the file if they move to another BB address.
+On a registered, connected board, select a source in **Graph** and choose **Copy link**. In **Settings > Memory**, paste the URL on its own line in a relevant entry for the project that owns the material. Keep a short summary and the source path in the entry so readers can find the file if they move to another BB address.
 
 Open the entry in Memory Explorer and follow the link to the exact item in Planning. The board must still be connected and the BB address must be reachable from your device. On desktop, the link may open in your default browser.
 
@@ -162,7 +170,7 @@ Open the entry in Memory Explorer and follow the link to the exact item in Plann
 Install the optional ThreadPalette plugin if you want the project badges on the board to match the BB sidebar. The board works with plain project badges by default.
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-threadpalette.git@v0.5.4
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-threadpalette.git@v0.7.2
 ```
 
 1. In BB, open **Settings > Appearance > Interface** and set **Sidebar thread list** to **Projects and threads**.

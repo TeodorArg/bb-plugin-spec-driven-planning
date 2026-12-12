@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildKnowledge, knowledgeLinks, searchKnowledge } from './knowledge-model.ts';
+import { buildKnowledge, knowledgeLinks, projectScopeKnowledge, searchKnowledge } from './knowledge-model.ts';
 
 const source = (path, raw) => ({ path, title: path, raw });
 const task = (id, publicId, module, fields) => ({
@@ -58,4 +58,34 @@ test('qualified task IDs resolve on a shared board and ambiguous mentions stay u
     }],
   });
   assert.deepEqual(knowledgeLinks(graph, guide).map(({ node }) => node.path), [billing.path]);
+});
+
+test('project graph uses full-board evidence and includes only its materials and linked shared sources', () => {
+  const change = 'openspec/changes/check-invoices';
+  const file = `${change}/tasks.md`;
+  const spec = 'openspec/specs/invoices/spec.md';
+  const shared = 'backlog/milestones/m-1.md';
+  const billing = task('TASK-4', 'BILL-TASK-4', 'Billing', {
+    dependencies: ['SUP-TASK-4'], milestone: 'm-1', references: [file, 'backlog/docs/other.md'],
+  });
+  const support = task('TASK-4', 'SUP-TASK-4', 'Support', { milestone: 'm-1' });
+  const owned = 'backlog/docs/billing.md';
+  const graph = buildKnowledge({
+    tasks: [billing, support],
+    specs: [source(file, '# Tasks'), source(`${change}/specs/invoices/spec.md`, '# Changes'), source(spec, '# Invoices')],
+    records: [
+      { kind: 'milestones', ...source(shared, '---\nid: m-1\n---\nTogether') },
+      { kind: 'docs', ...source(owned, '---\nproject: Billing\n---\nRelated work: TASK-4.') },
+      { kind: 'docs', ...source('backlog/docs/other.md', '---\nproject: Support\n---\nSupport only') },
+      { kind: 'docs', ...source('backlog/docs/unrelated.md', 'Unrelated shared note') },
+    ],
+  });
+  assert.ok(knowledgeLinks(graph, billing.path).some(({ edge }) => edge.kind === 'depends-on'));
+  const scoped = projectScopeKnowledge(graph, ['Billing']);
+  assert.deepEqual(new Set(scoped.nodes.keys()), new Set([billing.path, owned, shared, change, spec]));
+  assert.equal(scoped.aliases.get(file), change);
+  assert.deepEqual(knowledgeLinks(scoped, owned), []);
+  assert.deepEqual(knowledgeLinks(scoped, shared).map(({ node }) => node.path), [billing.path]);
+  assert.ok(knowledgeLinks(scoped, billing.path).some(({ edge }) => edge.targetPath === file));
+  assert.equal(projectScopeKnowledge(graph, []).nodes.size, 0);
 });

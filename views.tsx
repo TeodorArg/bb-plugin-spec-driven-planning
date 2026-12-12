@@ -1,6 +1,7 @@
 import { CardAssignees, fieldStrings, Priority } from './task-metadata';
 import { useBoardCopy } from './locales/board';
 import { ProjectBadge, type ProjectMap } from './project-badge';
+import './overview.css';
 export type Task = {
  id: string; publicId: string; title: string; status: string; module: string; path: string;
  revision: string; parent: string; storage: string; body: string; fields: Record<string, any>;
@@ -74,27 +75,84 @@ export function TaskTable({ projects, tasks, selected, choose }: ViewsProps) {
  </table></div>;
 }
 
+function isDoneStatus(status: string) {
+ return /^(Done|Complete)$/i.test(status.trim());
+}
+
+function OverviewBar({ count, total }: { count: number; total: number }) {
+ return <span className="overview-track" aria-hidden="true">
+  <span style={{ width: `${total ? 100 * count / total : 0}%` }} />
+ </span>;
+}
+
 export function Overview({ tasks, statuses, openStatus, openTask }: { tasks: Task[]; statuses: string[]; openStatus: (status: string) => void; openTask: (t: Task) => void }) {
  const copy = useBoardCopy();
- const blocked = tasks.filter(t => t.status === 'Blocked');
- const counts = statuses.map(status => ({ status, count: tasks.filter(t => t.status === status).length }));
- const max = Math.max(1, ...counts.map(c => c.count));
- const done = tasks.reduce((sum, t) => sum + t.progress.done, 0);
- const total = tasks.reduce((sum, t) => sum + t.progress.total, 0);
- return <>
-  <div className="metrics">
-   <div><span>{copy.filteredTaskCount}</span><strong>{tasks.length}</strong></div>
-   <div data-tone="blocked"><span>{copy.blocked}</span><strong>{blocked.length}</strong></div>
-   <div><span>{copy.checksComplete}</span><strong>{done}/{total}</strong></div>
+ const counts = new Map(statuses.map(status => [status, 0]));
+ const blocked: Task[] = [];
+ let done = 0, checked = 0, checklistItems = 0;
+ for (const task of tasks) {
+  counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
+  if (task.storage === 'completed' || isDoneStatus(task.status)) done++;
+  if (task.status === 'Blocked' && task.storage === 'active') blocked.push(task);
+  checked += task.progress.done;
+  checklistItems += task.progress.total;
+ }
+ return <div className="planning-overview">
+  <div className="overview-metrics">
+   <section className="overview-card">
+    <h2>{copy.filteredTaskCount}</h2>
+    <strong className="overview-value">{tasks.length}</strong>
+    <p>{copy.overviewScope}</p>
+   </section>
+   <section className="overview-card" data-tone="done">
+    <h2>{copy.tasksComplete}</h2>
+    <strong className="overview-value">{done}{tasks.length > 0 && <span> / {tasks.length}</span>}</strong>
+    {tasks.length > 0 && <OverviewBar count={done} total={tasks.length} />}
+    <p>{copy.overviewCompletion}</p>
+   </section>
+   <section className="overview-card">
+    <h2>{copy.checksComplete}</h2>
+    {checklistItems > 0 ? <>
+     <strong className="overview-value">{checked}<span> / {checklistItems}</span></strong>
+     <OverviewBar count={checked} total={checklistItems} />
+     <p>{copy.checklistTitle}</p>
+    </> : <p>{copy.overviewNoChecklist}</p>}
+   </section>
   </div>
-  <section className="overview-chart"><h2>{copy.byStatus}</h2>
-   {counts.map(({status, count}) => <button className="chart-row" data-tone={tone(status)} key={status} onClick={() => openStatus(status)} aria-label={copy.openStatus(status || copy.noStatus,count)}>
-    <span>{status || copy.noStatus}</span><span className="chart-track" aria-hidden="true"><span className="chart-fill" style={{width: (100 * count / max) + '%'}} /></span><strong>{count}</strong>
-   </button>)}
-  </section>
-  <h2 className="section-heading">{copy.blockedTasks}</h2><div className="attention">
-   {blocked.map(t => <button key={t.path} onClick={() => openTask(t)}><span className="id">{t.publicId}</span><strong>{t.title}</strong>{t.sections['implementation notes']?.match(/Child blocker:.*/)?.[0] && <small>{t.sections['implementation notes'].match(/Child blocker:.*/)?.[0]}</small>}</button>)}
-   {!blocked.length && <p className="empty-state">{copy.noBlocked}</p>}
+  <div className="overview-panels">
+   <section className="overview-card">
+    <h2>{copy.byStatus}</h2>
+    <p>{tasks.length ? copy.overviewStatusHelp : copy.emptySelection}</p>
+    {tasks.length > 0 && <ul className="overview-list">
+     {[...counts].map(([status, count]) => <li key={status}>
+      <button type="button" className="overview-status-row" data-tone={isDoneStatus(status) ? 'done' : tone(status)} onClick={() => openStatus(status)} aria-label={copy.openStatus(status || copy.noStatus, count)}>
+       <span className="overview-status-label">{status || copy.noStatus}</span>
+       <OverviewBar count={count} total={tasks.length} />
+       <strong>{count}</strong>
+       <span className="overview-arrow" aria-hidden="true">›</span>
+      </button>
+     </li>)}
+    </ul>}
+   </section>
+   <section className="overview-card" data-tone="blocked">
+    <h2>{copy.blockedTasks} <span className="overview-count">{blocked.length}</span></h2>
+    <p>{blocked.length ? copy.overviewBlockedHelp : copy.noBlocked}</p>
+    {blocked.length > 0 && <ul className="overview-list">
+     {blocked.map(t => {
+      const blockerNote = t.sections['implementation notes']?.match(/Child blocker:.*/)?.[0];
+      return <li key={t.path}>
+       <button type="button" className="overview-blocked-row" onClick={() => openTask(t)}>
+        <span className="overview-blocked-task">
+         <span className="id">{t.publicId}</span>
+         <strong>{t.title}</strong>
+         {blockerNote && <small>{blockerNote}</small>}
+        </span>
+        <span className="overview-arrow" aria-hidden="true">›</span>
+       </button>
+      </li>;
+     })}
+    </ul>}
+   </section>
   </div>
- </>;
+ </div>;
 }

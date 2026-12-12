@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBbNavigate, useRealtime, useRpc } from '@get-bb/plugin-sdk/app';
 import type { sourceRpc, SourceCatalog, SourceConnection } from './sources';
 import './SourcePicker.css';
+import { useBoardCopy } from './locales/board';
 import { projectText } from './locales/projects';
-import { boardChoices, groupChoices } from './board-navigation';
+import { boardChoices, groupChoices, type BoardChoice } from './board-navigation';
 import { ProjectBadge, type ProjectMap } from './project-badge';
 
 type Focus = {projectId:string; name:string};
-type PickerProps = {showRussian?:boolean; settingsOnly?:boolean; scopeId?:string; appearances?:ProjectMap; selected?:string; onSelect?:(root:string,focus?:Focus)=>void; canChange?:()=>boolean};
+type PickerProps = {
+  showRussian?:boolean; settingsOnly?:boolean; scopeId?:string; appearances?:ProjectMap; selected?:string;
+  onSelect?:(root:string,focus?:Focus)=>void; canChange?:()=>boolean; onSetup?:()=>void; setupActive?:boolean;
+  boardAppearance?:ProjectMap[string]; renderHeader?:(badges:ReactNode)=>ReactNode;
+};
 
-export function SourcePicker({selected = '',onSelect,canChange,scopeId,appearances={},showRussian = false,settingsOnly = false}:PickerProps) {
+export function SourcePicker({selected = '',onSelect,canChange,onSetup,setupActive,scopeId,appearances={},showRussian = false,settingsOnly = false,boardAppearance,renderHeader}:PickerProps) {
   const text = projectText(showRussian);
+  const copy = useBoardCopy();
   const rpc = useRpc<typeof sourceRpc>();
   const navigate=useBbNavigate();
   const [data,setData] = useState<SourceCatalog | null>(null);
@@ -31,29 +37,28 @@ export function SourcePicker({selected = '',onSelect,canChange,scopeId,appearanc
 
   useRealtime('sources-changed', () => { if (!open && !settingsOnly) void refresh(); });
 
+  const resolveOptions = (snapshot:SourceCatalog) => scopeId ? groupChoices(snapshot,scopeId) : boardChoices(snapshot);
+  const options = data ? resolveOptions(data) : [];
+  const current = selected ? options.find(p => p.root === selected) : options.find(p => !p.board);
   const notified = useRef('');
   useEffect(() => {
     if (!data || !selected) return;
-    const project = data.projects.find(p => p.root === selected);
-    const connection = data.connections.find(c => c.sourceId === project?.id);
-    const focus = project && connection?.boardSourceId ? {projectId:project.projectId, name:project.name} : undefined;
+    const focus = current?.board ? {projectId:current.projectId, name:current.name} : undefined;
     const key = JSON.stringify([selected,focus]);
     if (notified.current !== key && (focus || notified.current)) {
       notified.current = key;
       onSelect?.(selected,focus);
     }
-  },[selected,data,onSelect]);
+  },[selected,data,current,onSelect]);
 
-  if (!data) return <section className="source-picker">{error && <p role="alert">{error} <button onClick={refresh}>{text.retry}</button></p>}</section>;
+  const fallbackBadge = boardAppearance && <ProjectBadge projects={{board:boardAppearance}} project="board" />;
+  if (!data) return <>{renderHeader?.(fallbackBadge)}<section className="source-picker">{error && <p role="alert">{error} <button onClick={refresh}>{text.retry}</button></p>}</section></>;
   const {projects,primaryRoot} = data;
   const findProject = (id:string | null) => projects.find(p => p.id === id);
   const primary = projects.find(p => p.primary);
   const primaryName = primary?.name ?? primaryRoot.split('/').filter(Boolean).pop() ?? text.primary;
   const nameOf = (id:string) => id === '@primary' ? primaryName : findProject(id)?.name ?? text.disconnected;
   const boards = draft.filter(c => !c.boardSourceId && findProject(c.sourceId));
-  const resolveOptions = (snapshot:SourceCatalog) => scopeId ? groupChoices(snapshot,scopeId) : boardChoices(snapshot);
-  const options = resolveOptions(data);
-  const current = selected ? options.find(p => p.root === selected) : options.find(p => !p.board);
   function choose(root:string) {
     if (canChange && !canChange()) return;
     const item = options.find(p => p.root === root);
@@ -81,14 +86,24 @@ export function SourcePicker({selected = '',onSelect,canChange,scopeId,appearanc
     } catch(e) { setError(String(e)); } finally {setBusy(false);}
   }
   const navigationBoards=boardChoices({...data,connections:draft}).filter(choice=>!choice.board);
-  const appearance=current && Object.values(appearances).find(value=>value.projectId===current.projectId);
-  return <section className="source-picker" aria-label={text.sourceRegion}>
+  const parent = current?.board ? options.find(choice => !choice.board &&
+    (current.board === '@primary' ? choice.root === primaryRoot : choice.id === current.board)) : current;
+  function badge(source:BoardChoice) {
+    const appearance = boardAppearance?.projectId === source.projectId ? boardAppearance
+      : Object.values(appearances).find(value => value.projectId === source.projectId);
+    const name = appearance?.name?.trim() || source.name.trim() || source.root.split('/').filter(Boolean).pop() || text.primary;
+    return <ProjectBadge projects={{[source.id]:{...appearance,name}}} project={source.id} />;
+  }
+  return <>{renderHeader?.(parent || current || fallbackBadge ? <div className="board-projects">
+    {parent ? badge(parent) : fallbackBadge}
+    {current?.board && badge(current)}
+  </div> : undefined)}<section className="source-picker" aria-label={text.sourceRegion}>
     {!settingsOnly && <div className="source-switch">
       {(current || selected) && <label>{text.source}<select value={selected || current?.root || ''} onChange={e => choose(e.target.value)}>
         {selected && !current && <option disabled value={selected}>{text.disconnected} · {selected}</option>}
         {options.map(opt => <option key={opt.root} value={opt.root}>{opt.name}{opt.board ? ' · '+text.usingBoard(nameOf(opt.board)) : ''} · {opt.root}</option>)}
       </select></label>}
-      {appearance && <ProjectBadge projects={{[current!.projectId]:appearance}} project={current!.projectId} />}
+      {onSetup && <button type="button" aria-current={setupActive ? 'page' : undefined} onClick={onSetup}>{copy.setup}</button>}
       <button aria-expanded={scopeId ? undefined : open} onClick={() => { if (scopeId) { if (!canChange || canChange()) navigate.experimental_toSettings(); return; } if (!open) void refresh(); setOpen(!open); }}>{text.configure}</button>
     </div>}
     {!settingsOnly && current?.board && <small>{text.sharedFolder} <code>{current.board === '@primary' ? primaryRoot : findProject(current.board)?.root}</code></small>}
@@ -119,5 +134,5 @@ export function SourcePicker({selected = '',onSelect,canChange,scopeId,appearanc
     </div>}
     {saved && settingsOnly && <p role="status">{text.saved}</p>}
     {error && <p role="alert">{error}</p>}
-  </section>;
+  </section></>;
 }

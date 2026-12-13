@@ -127,7 +127,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
    "$openspec" status --change observation-export
    ```
 
-   Ask the coordinator to assign an executor to inspect the existing export code and requirements and draft the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
+   Ask the coordinator to use the bundled planning skill for the draft. The author inspects the existing export code and requirements and drafts the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
 
    For a new or revised plan, specification, task, milestone, analysis or audit, the agent uses the bundled Ponytail review skill. It checks related drafts together against the request and the affected workflow, corrects grounded findings and continues to the next planning step. Existing boards pick up this behavior through the planning skill when a new agent session starts.
 
@@ -141,7 +141,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 
    Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. In **Materials > Milestones**, choose **Active**, **Completed** or **Archived**, then open a milestone to read its document and follow any OpenSpec links. Use **Task map** to see the goal and linked work grouped by status.
 
-4. **Assign ready work.** When you authorize implementation, the coordinator gives each executor its card, checkout, permitted changes and acceptance criteria. Independent tasks can run in parallel when delegation is authorized. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
+4. **Assign ready work.** When you authorize implementation, the coordinator uses the planning skill to decide who does the work and when parallel execution helps. Each executor receives its card, checkout, permitted changes and acceptance criteria. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
 
 5. **Check the result.** The assignee checks the acceptance criteria, and the designated card writer records the evidence or blocker. The coordinator checks the saved result, marks the verified steps in `tasks.md` and follows the project's review and archive process for the change. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Archiving the milestone is a separate Backlog action.
 

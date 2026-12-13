@@ -72,7 +72,7 @@ Read the board and execution checkout instructions. Their ownership, task ID, wr
 
 Use `planning_knowledge` with `action: search` to find requirements, changes, decisions and other planning materials for the current BB project. Use `action: read` with the returned `id` and, for a specific artifact, its `path`. Check the original material before citing a decision or requirement. Use Memory summaries as context and follow their source pointers to the planning files.
 
-The coordinator assigns substantive planning, consultations that require research or analysis, and substantive corrections to executors, including a single indivisible task. Give each path one writer. The coordinator may read targeted sources to define an assignment or assess its result. For consultations, the coordinator returns the findings with the limits of the evidence. The coordinator may make a specific substantive edit only when the owner directly assigns that edit to the coordinator.
+Follow **Coordinator and executor context** in BB's global user instructions (`<dataDir>/AGENTS.md`) for task classification and executor assignment. Give each path one writer. For consultations, the coordinator returns the findings with the limits of the evidence.
 
 ### Review planning work
 
@@ -80,7 +80,7 @@ When drafting or revising a plan, specification, task, milestone, analysis or au
 
 ### Prepare the change with the owner
 
-The assigned executor reads the relevant implementation, tests, project conventions, current requirements and related changes, then explains what the code does today, which behavior should change and how to verify it. Keep current requirements in the OpenSpec specification and the proposal, decisions and numbered implementation steps in the OpenSpec change. Use a standalone decision or document when it has a purpose of its own, such as recording a decision that applies across changes or preserving research findings. Link it to the relevant sources.
+The author reads the relevant implementation, tests, project conventions, current requirements and related changes, then explains what the code does today, which behavior should change and how to verify it. Keep current requirements in the OpenSpec specification and the proposal, decisions and numbered implementation steps in the OpenSpec change. Use a standalone decision or document when it has a purpose of its own, such as recording a decision that applies across changes or preserving research findings. Link it to the relevant sources.
 
 Reuse the relevant active change. Use the project’s prescribed commands. The examples below use the local tools on a board initialized by the plugin.
 
@@ -92,7 +92,7 @@ backlog=.local-runtime/backlog-kanban/bin/backlog
 "$openspec" instructions proposal --change observation-export
 ```
 
-The executor follows the project's schema to draft the proposal, requirements, design and numbered steps in `tasks.md`. The coordinator presents the owner with the exact change, exclusions, acceptance criteria and unresolved decisions, and explains that approving the plan allows the linked board work to be created or updated. Proceed with those board writes once the owner explicitly approves that plan. Start implementation executors only when the authorization covers implementation and delegation. Clarify any missing permission for the affected action. Carry forward explicit approval already given for the same content and actions. If requirements change materially, return the affected scope to the owner before proceeding with it.
+The author follows the project's schema to draft the proposal, requirements, design and numbered steps in `tasks.md`. The coordinator presents the owner with the exact change, exclusions, acceptance criteria and unresolved decisions, and explains that approving the plan allows the linked board work to be created or updated. Proceed with those board writes once the owner explicitly approves that plan. Start implementation executors only when the authorization covers implementation and delegation. Clarify any missing permission for the affected action. Carry forward explicit approval already given for the same content and actions. If requirements change materially, return the affected scope to the owner before proceeding with it.
 
 ### Create the approved work on the board
 
@@ -113,8 +113,8 @@ The executor follows the project's schema to draft the proposal, requirements, d
 
 ### Execute and verify
 
-The coordinator gives each authorized executor its task ID, repository and checkout, exact source, relevant steps and excerpts, acceptance criteria, decisions, open constraints, write scope and permitted actions. Executors work independently within their assignments. Run ready independent tasks concurrently within available capacity when their write scopes are disjoint. Identify the authorized writer for each card and shared planning file. A compatible project adapter with project commands enabled can prepare the handoff and launch an executor. Otherwise use the project's authorized execution route.
+When the task classification calls for an executor, the coordinator provides the task ID, repository and checkout, exact source, relevant steps and excerpts, acceptance criteria, decisions, open constraints, write scope and permitted actions. Executors work independently within their assignments. Follow the shared classification rule for parallel execution and keep write scopes disjoint. Identify the authorized writer for each card and shared planning file. A compatible project adapter with project commands enabled can prepare the handoff and launch an executor. Otherwise use the project's authorized execution route.
 
-The executor checks the work using the project's conventions and returns the result, sources, evidence for each acceptance criterion and any remaining blockers. The coordinator assesses the result and what the evidence covers. Record the accepted result, evidence, verified criteria, status and blockers in the card. Then check only the steps in `tasks.md` that the evidence supports. The assigned executor or coordinator makes each update within the board's write permissions.
+The author checks the work using the project's conventions and documents the result, sources, evidence for each acceptance criterion and any remaining blockers. An assigned executor returns those details to the coordinator for assessment. Record the accepted result, evidence, verified criteria, status and blockers in the card. Then check only the steps in `tasks.md` that the evidence supports. The assigned executor or coordinator makes each update within the board's write permissions.
 
 After all children finish, verify the parent's own criteria and resolve any remaining blockers before marking it Done. Reconcile milestone completion from its member cards under the board's Backlog rules. Archiving a milestone is a separate Backlog operation. Run `"$openspec" validate observation-export --type change --strict` to check the change files. Follow the project's review and archive process. Merge, release, publication and deployment require authorization for those actions.

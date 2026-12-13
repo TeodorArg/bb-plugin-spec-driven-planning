@@ -14,7 +14,7 @@ ${planningReview}
 
 Ground the proposed change in current requirements, affected code and tests. Once the owner explicitly approves the change, the coordinator reconciles its steps with existing milestones, cards, dependencies and acceptance criteria. Record the approval and the rationale for agreed decisions according to project rules.
 
-Within the authorized execution scope, assign ready tasks with distinct write ownership. Follow the board's rules for who updates cards, verifies criteria and checks steps in \`tasks.md\`. Record verification evidence before marking the corresponding steps complete. Keep affected parents Blocked while children remain unfinished and record their IDs. Recheck each parent's own criteria and other blockers when its children finish.
+Within the authorized execution scope, follow **Coordinator and executor context** in BB's global user instructions (\`<dataDir>/AGENTS.md\`) to classify tasks and assign executors. Give each path one writer. Follow the board's rules for who updates cards, verifies criteria and checks steps in \`tasks.md\`. Record verification evidence before marking the corresponding steps complete. Keep affected parents Blocked while children remain unfinished and record their IDs. Recheck each parent's own criteria and other blockers when its children finish.
 `;
 
 function openInstructions(root: string, flags: number) {

@@ -15,7 +15,7 @@ export const projects = {
   mainSuffix: 'main board',
   sharedByChildren: 'Other connected projects use this board.',
   navigationHeading: 'Project navigation shortcuts',
-  navigationHelp: 'Choose own boards to add to Customize navigation. Each shortcut opens only that parent and the projects sharing its board. Saving shortcuts reloads the plugin.',
+  navigationHelp: 'Choose own boards to add to Customize navigation. Each shortcut opens only that parent and the projects sharing its board.',
   unavailableBoard: 'This board is no longer connected. Open the plugin settings to reconnect it.',
   loadingBoard: 'Loading project board...',
   unavailable: 'Unavailable project (clear to remove)',

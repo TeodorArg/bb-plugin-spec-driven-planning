@@ -72,12 +72,10 @@ export async function defineBoardSettings(bb: BbPluginApi, canReload = () => tru
       return {...settings,...locale,additionalSources:additionalSources ?? '',navigationSources:navigationSources ?? []};
     },
     async experimental_set({additionalSources,navigationSources}:{additionalSources:string;navigationSources?:string[]}) {
-      const previousNavigation=await bb.storage.kv.get<string[]>(navigationKey) ?? [];
       await bb.storage.kv.set(connectionsKey,additionalSources);
       if (navigationSources) await bb.storage.kv.set(navigationKey,navigationSources);
       bb.realtime.publish('sources-changed',{});
       bb.realtime.publish('planning-changed',{});
-      if (navigationSources && JSON.stringify(previousNavigation)!==JSON.stringify(navigationSources)) refreshLabels();
     },
   };
 }

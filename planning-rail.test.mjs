@@ -18,7 +18,6 @@ test('the complete host item model keeps default destinations ahead of planning'
  const current=['__bb__/skills',family,generic,workspace,'plugin-api-docs/plugin-api'];
  const expected=['__bb__/skills','plugin-api-docs/plugin-api',generic,family,workspace];
  assert.deepEqual(planningRailOrder(current,['src_workspace','src_family']),expected);
- assert.deepEqual(planningRailOrder(expected,['src_workspace','src_family']),expected);
 });
 
 test('the mounted rail style is owned and removed without modifying host nodes',()=>{

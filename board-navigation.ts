@@ -54,6 +54,14 @@ export async function loadNavigationAppearance(projectId:string, fetcher:typeof 
  } catch { return null; }
 }
 
+export async function loadNavigationAppearances(fetcher:typeof fetch=fetch):Promise<Record<string,Partial<ProjectAppearance>> | null> {
+ try {
+  const styles=await readNavigationRpc(fetcher,'threadpalette','appearance.list',1500);
+  if (!styles || typeof styles!=='object') return null;
+  return Object.fromEntries(Object.entries(styles).map(([id,value])=>[id,navigationAppearance(value)]));
+ } catch { return null; }
+}
+
 export async function loadNavigation(fetcher:typeof fetch=fetch):Promise<{id:string;name:string;projectId:string;appearance:Partial<ProjectAppearance>}[]> {
  try {
   const [data,styles]=await Promise.all([readNavigationRpc(fetcher,'spec-driven-planning','sources_list',5000),readNavigationRpc(fetcher,'threadpalette','appearance.list',1500).catch(()=>null)]);

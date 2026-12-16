@@ -17,6 +17,7 @@ import { ProjectSetup } from './project-setup';
 import { useBoardData } from './board-data';
 import { ProjectBadge, projectName, type ProjectMap } from './project-badge';
 import { groupChoices, loadNavigation, loadNavigationAppearance } from './board-navigation';
+import { LivePlanningRail } from './live-planning-rail';
 import { projectText } from './locales/projects';
 import type { SourceCatalog } from './sources';
 import { mountPlanningRailStyle, planningRailOrder } from './planning-rail';
@@ -69,6 +70,7 @@ function BoardRoute({subPath = ''}: {subPath?:string}) {
  const copy = useSettings().values?.showRussian === true ? knowledgeRu : knowledgeEn;
  if (!subPath) return <Board />;
  const [section, sourceId, ...record] = subPath.split('/');
+ if (section === 'project' && /^src_[a-zA-Z0-9_-]+$/.test(sourceId ?? '') && !record.length) return <ScopedBoard key={subPath} sourceId={sourceId}/>;
  if (section === 'record' && /^src_[a-zA-Z0-9_-]+$/.test(sourceId ?? '') && record.length) {
   try {
    const id = record.map(decodeURIComponent).join('/');
@@ -363,6 +365,13 @@ function BoardWorkspace({board, setup, connection, reload, error: loadError, sou
 }
 function PlanningNavigationIcon({className,entryId,projectId,appearance={}}:{className?:string;entryId:string;projectId?:string;appearance?:Partial<ProjectAppearance>}) {
  const [style,setStyle]=useState(appearance);
+ const iconRef=useRef<HTMLSpanElement>(null);
+ useEffect(()=>{
+  const rail=iconRef.current?.closest('[data-testid="app-nav-rail"]')?.querySelector<HTMLElement>(':scope > div');
+  if (!rail) return;
+  window.dispatchEvent(new CustomEvent('planning-rail-mount',{detail:{rail,mounted:true}}));
+  return ()=>{window.dispatchEvent(new CustomEvent('planning-rail-mount',{detail:{rail,mounted:false}}));};
+ },[]);
  useEffect(()=>{
   if (!projectId) return;
   let disposed=false;
@@ -384,12 +393,13 @@ function PlanningNavigationIcon({className,entryId,projectId,appearance={}}:{cla
   const next=planningRailOrder(current,navigation.map(entry=>entry.id));
   if (JSON.stringify(current)!==JSON.stringify(next)) actions.setOrder(next);
  },[items,actions,entryId]);
- return <span className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:style.iconColor}} aria-hidden="true">{style.emoji || <Icon name={style.icon || 'ListTodo'} className={className}/>}</span>;
+ return <span ref={iconRef} className={className} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',color:style.iconColor}} aria-hidden="true">{style.emoji || <Icon name={style.icon || 'ListTodo'} className={className}/>}</span>;
 }
 
 const navigation=await loadNavigation();
 export default definePluginApp(app => {
  app.contentScripts.register({id:'planning-rail-group',mount:()=>mountPlanningRailStyle(document)});
+ app.slots.experimental_appOverlay({id:'live-planning-rail',component:()=> <LivePlanningRail initial={navigation}/>});
  const genericIcon='spec-driven-planning-board';
  app.experimental_icons.register({name:genericIcon,component:({className})=><PlanningNavigationIcon className={className} entryId="spec-driven-planning/board"/>});
  app.slots.navPanel({id:'board',title:'Spec-Driven Planning',icon:genericIcon,path:'board',component:BoardRoute});

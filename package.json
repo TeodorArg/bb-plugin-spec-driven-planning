@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-spec-driven-planning",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -16,7 +16,7 @@
   },
   "bb": {
     "name": "Spec-Driven Planning",
-    "description": "Manage Backlog.md tasks on individual or shared boards, review status and blocked work in Overview, and explore linked OpenSpec sources in Graph. Available in English and Russian.",
+    "description": "Plan work with Backlog.md and OpenSpec on individual or shared boards with project shortcuts. UI in English and Russian.",
     "branding": {
       "icon": "ListTodo"
     },

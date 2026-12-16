@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.6.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.6.1
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.6.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.6.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.6.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.6.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -49,13 +49,15 @@ The agent matches the names to BB projects, saves the connections and runs setup
 
 ### Project navigation shortcuts
 
-In the plugin settings, open **Project navigation shortcuts**, select the own boards you want in the sidebar, then choose **Save connections**. Saving refreshes the plugin's navigation entries. Use BB's **Customize navigation** to show, hide or reorder them.
+In the plugin settings, open **Project navigation shortcuts**, select the own boards you want in the sidebar, then choose **Save connections**. Changes saved here or through `sources_set` update the project buttons in the open **Rail** without reloading the page or plugin or changing your current board or view. The plugin selects which boards have shortcuts; BB's **Customize navigation** controls their visibility and order.
+
+The immediate update applies only to **Rail**. Changes to BB's native entries in **Customize navigation** and **Top list** appear the next time the BB window loads.
 
 In BB's **Rail** layout, visible planning entries form a group at the bottom, above More and Settings, with a divider above the group. The general planning entry precedes the board shortcuts. Other destinations and the existing order of your board shortcuts are preserved. **Top list** keeps its standard layout.
 
 Each shortcut opens one parent board. **View project** lists that parent and only the connected projects sharing its board. A neighboring independent board has its own shortcut. The full connection editor stays in the plugin settings; **Configure projects** on a project page opens settings.
 
-Project names and route identity come from the registered BB checkout. The board heading, selected-project badge, Kanban cards, table and task details use ThreadPalette's current names and appearance on the next successful board refresh. Navigation labels and icons are read when the plugin loads; reload the plugin after renaming a project or changing its navigation icon. Task files keep their project identity and do not store a second copy of the appearance settings.
+Project names and route identity come from the registered BB checkout. The board heading, selected-project badge, Kanban cards, table and task details use the current project name and ThreadPalette appearance on the next successful board refresh. Native navigation labels are read when the BB window loads. Project navigation icons refresh their appearance when they appear and when the window regains focus; a failed request keeps their last successful appearance. Task files keep their project identity and do not store a second copy of the appearance settings.
 
 ## 3. Set up a board
 

@@ -27,7 +27,7 @@ function host(saved, storage) {
   }};
 }
 
-test('migrates the original source map once, localizes native settings, and keeps an empty saved map empty',async()=>{
+test('migrates the original source map once and preserves an empty saved map',async()=>{
   const saved = {planningRoot:'/existing/board',projectOperations:true,additionalSources:'src_x @primary\nsrc_y'};
   const storage = new Map();
   let bb = host(saved,storage);
@@ -40,11 +40,24 @@ test('migrates the original source map once, localizes native settings, and keep
   assert.equal(bb.reloads(),1);
   bb.stop();
   bb=host(saved,storage);
-  let busy = true;
-  const settings=await defineBoardSettings(bb.api,()=>!busy);
+  const settings=await defineBoardSettings(bb.api);
   assert.deepEqual(Object.keys(bb.schema),['showRussian','planningRoot','projectOperations']);
   assert.equal(bb.schema.planningRoot.label,'Primary board folder');
   await settings.experimental_set({additionalSources:''});
+  bb.stop();
+  bb=host(saved,storage);
+  const reopened=await defineBoardSettings(bb.api);
+  assert.equal((await reopened.get()).additionalSources,'');
+  assert.equal((await reopened.get()).projectOperations,true);
+  bb.stop();
+});
+
+test('language changes refresh native labels after active operations finish',async()=>{
+  const saved = {planningRoot:'/existing/board',projectOperations:true};
+  const storage = new Map([['projectConnections',''],['settingsLabelsRussian',false]]);
+  let bb=host(saved,storage);
+  let busy=true;
+  const settings=await defineBoardSettings(bb.api,()=>!busy);
   await bb.set({showRussian:true});
   await tick(10);
   assert.equal(bb.reloads(),0);
@@ -54,8 +67,7 @@ test('migrates the original source map once, localizes native settings, and keep
   assert.equal(bb.reloads(),1);
   bb.stop();
   bb=host(saved,storage);
-  const russian=await defineBoardSettings(bb.api);
-  assert.equal((await russian.get()).additionalSources,'');
+  await defineBoardSettings(bb.api);
   assert.equal(bb.schema.planningRoot.label,'Каталог основной доски');
   assert.equal(bb.schema.showRussian.label,'Показывать настройки на русском');
   assert.equal(bb.schema.projectOperations.label,'Разрешить команды проекта');
@@ -68,7 +80,7 @@ test('migrates the original source map once, localizes native settings, and keep
   assert.equal((await english.get()).projectOperations,true);
 });
 
-test('navigation choices persist and reload only after active setup or source writes finish',async()=>{
+test('navigation choices persist without reloading the plugin',async()=>{
  const storage=new Map([['projectConnections',''],['settingsLabelsRussian',false]]);
  const bb=host({},storage);
  let busy=true;
@@ -78,6 +90,6 @@ test('navigation choices persist and reload only after active setup or source wr
  assert.deepEqual((await settings.get()).navigationSources,['src_a']);
  assert.equal(bb.reloads(),0);
  busy=false;settings.refreshIfNeeded();await tick(10);
- assert.equal(bb.reloads(),1);
+ assert.equal(bb.reloads(),0);
  bb.stop();
 });

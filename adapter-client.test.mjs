@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { openAdapter } from './adapter-client.ts';
 
-test('reloads transitive imports, preserves large CLI output and drains pending writes', async t => {
+async function adapterFixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'adapter-reload-'));
   t.after(() => rm(root,{recursive:true,force:true}));
   const scripts = path.join(root,'scripts');
@@ -25,13 +25,24 @@ test('reloads transitive imports, preserves large CLI output and drains pending 
     export function findTask(){throw Object.assign(new Error('Missing task'),{code:'ENOENT'})}
     export const createTask=readBoard,handoff=readBoard,runCheck=readBoard,saveRecord=readBoard,createRecord=readBoard,verifiedSource=readBoard;
   `);
+  return {root, entry, worker, dep};
+}
+
+test('transfers large CLI output and errors through the worker', async t => {
+  const {entry, worker} = await adapterFixture(t);
+  const adapter = await openAdapter(entry,worker);
+  t.after(()=>adapter.dispose());
+  assert.deepEqual(adapter.MODULES,{APP:'app'});
+  assert.equal(adapter.formatCliResult,undefined);
+  assert.equal((await adapter.cli()).length,81920);
+  await assert.rejects(adapter.findTask('missing'), {message:'Missing task', code:'ENOENT'});
+});
+
+test('reloads transitive imports and drains pending writes', async t => {
+  const {root, entry, worker, dep} = await adapterFixture(t);
   const old = await openAdapter(entry,worker);
   t.after(()=>old.dispose());
   assert.equal(await old.readBoard(),'old');
-  assert.deepEqual(old.MODULES,{APP:'app'});
-  assert.equal(old.formatCliResult,undefined);
-  assert.equal((await old.cli()).length,81920);
-  await assert.rejects(old.findTask('missing'), {message:'Missing task', code:'ENOENT'});
   await writeFile(dep,"export default 'new'");
   const save = old.updateTask({});
   const closed = old.dispose();

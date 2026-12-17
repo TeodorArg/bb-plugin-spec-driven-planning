@@ -10,7 +10,7 @@ Plan work in BB with Backlog.md and OpenSpec. Tasks show assignees, acceptance c
 
 Use **Tasks > Board** to work by status or **Tasks > Table** to compare tasks, priorities, labels, assignees and checklist progress. Project, status, priority, label and milestone selects use the board's available values.
 
-On portable boards without a project adapter, **People** can show the coordinator and creator from the exact `**Координатор:**` and `**Создано:**` labels in **Implementation Notes**. For Notes-derived roles, only the full BB thread reference immediately after each label is displayed, without trailing comments or links. A missing or conflicting creator remains unknown. If Notes does not resolve a coordinator, an existing explicit coordinator field is preserved; no assignee fallback is used. The Notes convention does not require four entries on every card or add frontmatter or history events. Project-adapter boards keep their existing role sources, history and editing behavior. [Notes format](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.7.0/README.md#who-does-what)
+On portable boards without a project adapter, **People** can show the coordinator and creator from the exact `**Координатор:**` and `**Создано:**` labels in **Implementation Notes**. For Notes-derived roles, only the full BB thread reference immediately after each label is displayed, without trailing comments or links. A missing or conflicting creator remains unknown. If Notes does not resolve a coordinator, an existing explicit coordinator field is preserved; no assignee fallback is used. The Notes convention does not require four entries on every card or add frontmatter or history events. Project-adapter boards keep their existing role sources, history and editing behavior. [Notes format](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.7.1/README.md#who-does-what)
 
 ## Search decisions and follow their sources
 
@@ -36,4 +36,4 @@ In **Materials > Specifications**, open a proposal, design or task list alongsid
 
 ## Installation
 
-Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.7.0/README.md#1-install-the-plugin)
+Board setup runs on a macOS or Linux BB host with Node.js 22.12 or later, npm and access to GitHub and the npm registry. ThreadPalette is optional and adds your sidebar project icons and colors to the board. [Installation and project setup](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.7.1/README.md#1-install-the-plugin)

@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.7.0
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.7.1
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.7.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.7.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.7.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.7.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -61,13 +61,13 @@ Project names and route identity come from the registered BB checkout. The board
 
 ## 3. Set up a board
 
-Open **Board setup** beside the project selector, check the **Board folder** and choose **Set up project**. From a terminal, you can run the same setup for the connected default board with one command.
+Open **Board setup** beside the project selector, check the **Board folder** and choose **Set up project**. From a terminal, omit the path only when a primary board is configured or exactly one independent board is connected:
 
 ```sh
 bb spec-driven-planning setup
 ```
 
-To choose another connected board, pass its absolute folder path, for example `bb spec-driven-planning setup "/path/to/observatory"`. Projects sharing that board use the same installation.
+Without a path, setup selects the primary board first, otherwise the sole independent board. If no board is connected and no primary is configured, first connect a registered BB project with `setup --connect` as shown in [Install](#1-install-the-plugin), or choose a project through **Configure projects**. If several independent boards are connected without a primary, pass the absolute folder path of the connected board you want, for example `bb spec-driven-planning setup "/path/to/observatory"`. Projects sharing that board use the same installation.
 
 | What setup adds | Where to find it |
 | --- | --- |
@@ -79,7 +79,9 @@ For a new shared board, setup adds the selected subprojects to the `projects` li
 
 ### Existing boards
 
-You can connect an existing board to browse its files. The built-in task editor requires `filesystem_only: true` in `backlog/config.yml`. Setup uses this mode on new boards and preserves the settings of existing boards. If you used an earlier version to set up a filesystem-only board, run setup once more to enable editing. Cards with unrecognized frontmatter fields stay available to read. Use the project's existing tools to edit them.
+You can connect an existing board to browse its files. The built-in task editor requires `filesystem_only: true` in `backlog/config.yml`, registration through this plugin's setup and its managed CLI. Setup uses filesystem-only mode on new boards and preserves existing board settings. If you used an earlier version to set up a filesystem-only board, run setup once more to register it for editing.
+
+Editing also requires a supported board layout with regular files: alternative root configurations, symbolic links and hard-linked files within `backlog/` prevent portable writes. Only active tasks without read errors and with recognized frontmatter fields can be edited here. Cards with unrecognized frontmatter fields remain readable; use the project's existing tools to edit them.
 
 For a Git-backed board, use its existing CLI or its configured project adapter. A trusted primary board can supply a compatible `scripts/planning.mjs` for additional actions, including editing records and starting an agent in a specific checkout. Enable **Allow project commands** to use that adapter.
 
@@ -94,11 +96,11 @@ Child cards show **Subtask of** with their parent task ID on the board. The stan
 
 ### Overview
 
-Open **Overview** for a compact status summary of the tasks matching the current filters. Select a status row to open that filtered board view, or select a blocked task to open its details. The blocked-task list also shows a recorded child blocker when the task contains one.
+Open **Overview** for a summary matching the project and search filters. It includes active, completed, archived and draft tasks; the Board's status filter and **Include completed tasks, archives and drafts** checkbox do not narrow these totals. Select a status row to open that filtered board view, or select an active blocked task to open its details. The blocked-task list also shows a recorded child blocker when the task contains one.
 
 ![Overview with task counts, status rows and blocked tasks in a fictional observatory project](screenshots/overview.png)
 
-For a task with a milestone and acceptance criteria, you can use the local CLI from the board folder. On a shared board, add `--project Telescope` to the create command, using the project's configured name.
+For a task with a milestone and acceptance criteria, you can use the local CLI from the board folder. This example assumes task metadata is not mandatory and `High` is an available priority. On a shared board, add `--project` with the project's configured name.
 
 ```sh
 backlog=.local-runtime/backlog-kanban/bin/backlog
@@ -108,6 +110,8 @@ backlog=.local-runtime/backlog-kanban/bin/backlog
   --ac "The CSV includes every observation from the selected night."
 "$backlog" task list --plain
 ```
+
+If `require_task_metadata` is enabled, also add `--label` with at least one label from the board's catalog and replace `High` with an available priority if needed. Use the project's actual assignee and milestone values; an approved milestone exception can be recorded through the board's existing workflow. These requirements apply only when the board enables them.
 
 ### Who does what?
 
@@ -122,9 +126,11 @@ On a portable board without a project adapter, **People** can read the coordinat
 | `**Создано:**` | The verified creator's full BB thread reference. |
 | `**Изменено:**` | The recorded edit information. It is not used as the creator. |
 
-Start each label on its own line, with or without blank lines between entries. For the coordinator and creator, place the actual `@thread:thr_` reference immediately after the label, separated only by spaces or tabs. For a role read from Notes, **People** shows only that reference; trailing punctuation, comments, commands and other links are not part of the displayed identity. A missing or conflicting creator reference remains unknown. If Notes does not resolve a coordinator, an existing explicit coordinator field is still displayed; otherwise the coordinator remains unknown. Assignees are not used for this portable fallback, and neither assignees nor editors are substituted for the creator.
+Start each label on its own line, with or without blank lines between entries. For the coordinator and creator, place the actual `@thread:thr_` reference immediately after the label, separated only by spaces or tabs. End the reference with a line ending, whitespace or one of these delimiters: `,` `.` `;` `:` `)` `]`. Other punctuation immediately after the reference, such as `!` or `?`, is not recognized. Text after a supported delimiter is not part of the displayed identity.
 
-Record only identities supported by the actual request and creation evidence, using the board's existing Notes-writing workflow. This display does not add frontmatter fields, manufacture history events or reconstruct missing authorship. Boards using a project adapter retain their existing coordinator, creation-event history and editing behavior. **Reported by** and **Last recorded edit by** still appear when the existing records provide that information.
+A missing or conflicting creator reference remains unknown. If Notes does not resolve a coordinator, an existing explicit coordinator field is still displayed; otherwise the coordinator remains unknown. Assignees are not used for this portable fallback, and neither assignees nor editors are substituted for the creator.
+
+Record only identities supported by the actual request and creation evidence, using the board's existing Notes-writing workflow. The built-in portable task form does not provide an attribution editor. This display does not add frontmatter fields, manufacture history events or reconstruct missing authorship. Boards using a project adapter retain their existing coordinator, creation-event history and editing behavior. **Reported by** and **Last recorded edit by** still appear when the existing records provide that information.
 
 On a board with a project adapter, **Edit author** identifies who is making a change. In an agent handoff, **Shared task author** identifies who should update the card. The execution project and checkout identify where the work belongs.
 
@@ -158,7 +164,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 
 4. **Assign ready work.** When you authorize implementation, the coordinator assigns ready work under the project's workflow, using the dedicated planning agent's results. Each executor receives its task context, checkout, permitted changes and acceptance criteria. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
 
-5. **Check the result.** The assignee returns the result and verification evidence. The dedicated planning agent records it, checks only proven criteria and steps in `tasks.md`, and returns the saved result to the coordinator. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Keep completed cards as Done until the whole milestone closes; archive its cards together through the dedicated agent. OpenSpec follows its own project review and archive workflow.
+5. **Check the result.** The project's designated executor returns the result and verification evidence. The dedicated planning agent records it, checks only proven criteria and steps in `tasks.md`, and returns the saved result to the coordinator. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Keep completed cards as Done until the whole milestone closes; archive its cards together through the dedicated agent. OpenSpec follows its own project review and archive workflow.
 
 ### Graph and source links
 
@@ -176,7 +182,7 @@ Ask the dedicated planning agent a question such as “Why did we change how obs
 
 #### Open a source from Memory Explorer
 
-On a registered, connected board, select a source in **Graph** and choose **Copy link**. In **Settings > Memory**, paste the URL on its own line in a relevant entry for the project that owns the material. Keep a short summary and the source path in the entry so readers can find the file if they move to another BB address.
+In an HTTP(S) BB view of a registered, connected board, select a source in **Graph** and choose **Copy link** when available. In **Settings > Memory**, paste the URL on its own line in a relevant entry for the project that owns the material. Keep a short summary and the source path in the entry so readers can find the file if they move to another BB address.
 
 Open the entry in Memory Explorer and follow the link to the exact item in Planning. The board must still be connected and the BB address must be reachable from your device. On desktop, the link may open in your default browser.
 

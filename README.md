@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.6.1
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.7.0
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.6.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.6.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.7.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.7.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -34,7 +34,7 @@ To build from source, extract the [v0.6.1 source archive](https://github.com/Teo
 
 ## 2. Connect projects
 
-**With an agent.** Give your BB agent the project names or absolute checkout paths and say where planning files should live. One request can cover both connection and setup.
+**With an agent.** Give the dedicated planning agent your BB project names or absolute checkout paths and say where planning files should live. One request can cover both connection and setup.
 
 > Use Observatory as the shared board for Telescope and Website. Give Mobile its own board. Install the planning tools in Observatory and Mobile, then show me which projects use each board.
 
@@ -111,7 +111,20 @@ backlog=.local-runtime/backlog-kanban/bin/backlog
 
 ### Who does what?
 
-The coordinator creates the card and records the acceptance criteria. The assignee does the work and checks the result. The card's **People** section shows the recorded roles. **Created by** comes from a creation event. **Reported by** and **Last recorded edit by** appear when that information is available.
+The coordinator supplies the request and evidence to the dedicated planning agent, which records the card and acceptance criteria using the project's prescribed tools and permissions. The project defines what **Assignee** means and who performs and verifies the work. The card's **People** section keeps assignment, coordination and authorship separate.
+
+On a portable board without a project adapter, **People** can read the coordinator and creator from these exact labels in **Implementation Notes**. These entries are project conventions, not four required fields on every card. The labels remain in Russian in both interface languages:
+
+| Notes label | Recorded value and use |
+| --- | --- |
+| `**Источник поручения:**` | The verified source of the request. It is not used as the creator. |
+| `**Координатор:**` | The verified coordinator's full BB thread reference. |
+| `**Создано:**` | The verified creator's full BB thread reference. |
+| `**Изменено:**` | The recorded edit information. It is not used as the creator. |
+
+Start each label on its own line, with or without blank lines between entries. For the coordinator and creator, place the actual `@thread:thr_` reference immediately after the label, separated only by spaces or tabs. For a role read from Notes, **People** shows only that reference; trailing punctuation, comments, commands and other links are not part of the displayed identity. A missing or conflicting creator reference remains unknown. If Notes does not resolve a coordinator, an existing explicit coordinator field is still displayed; otherwise the coordinator remains unknown. Assignees are not used for this portable fallback, and neither assignees nor editors are substituted for the creator.
+
+Record only identities supported by the actual request and creation evidence, using the board's existing Notes-writing workflow. This display does not add frontmatter fields, manufacture history events or reconstruct missing authorship. Boards using a project adapter retain their existing coordinator, creation-event history and editing behavior. **Reported by** and **Last recorded edit by** still appear when the existing records provide that information.
 
 On a board with a project adapter, **Edit author** identifies who is making a change. In an agent handoff, **Shared task author** identifies who should update the card. The execution project and checkout identify where the work belongs.
 
@@ -129,7 +142,7 @@ An OpenSpec **specification** describes the current requirements for a capabilit
    "$openspec" status --change observation-export
    ```
 
-   Ask the coordinator to use the bundled planning skill for the draft. The author inspects the existing export code and requirements and drafts the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
+   Ask the coordinator to hand the draft to the dedicated agent using the bundled planning skill. That agent checks the requirements and implementation evidence and drafts the change and its numbered steps. In **Materials > Specifications**, open the OpenSpec proposal and `tasks.md` in **List** or **Map**. Review the expected behavior, resolve open questions and record the reason for any agreed design decision.
 
    For a new or revised plan, specification, task, milestone, analysis or audit, the agent uses the bundled Ponytail review skill. It checks related drafts together against the request and the affected workflow, corrects grounded findings and continues to the next planning step. Existing boards pick up this behavior through the planning skill when a new agent session starts.
 
@@ -139,13 +152,13 @@ An OpenSpec **specification** describes the current requirements for a capabilit
 
    > I approve this version of observation-export. Create or update the Backlog cards for these steps. Show me which tasks are ready for implementation.
 
-3. **Turn approved steps into cards.** The coordinator matches the approved steps to existing cards and creates any missing work. Use a milestone when a separate outcome needs several cards managed together. Reuse it for related approved changes that contribute to the same outcome. Give each new milestone a short goal and a link to its OpenSpec source. For example, a **Share observations** milestone could include a CSV export parent card and separate child cards for generating and downloading the file. The first child's acceptance checklist could include “The CSV contains every observation from the selected night.” Record dependencies where one card needs another's result.
+3. **Turn approved steps into cards.** The dedicated planning agent matches the approved steps to existing cards and creates any missing work. Use a milestone when a separate outcome needs several cards managed together. Reuse it for related approved changes that contribute to the same outcome. Give each new milestone a short goal and a link to its OpenSpec source. For example, a **Share observations** milestone could include a CSV export parent card and separate child cards for generating and downloading the file. The first child's acceptance checklist could include “The CSV contains every observation from the selected night.” Record dependencies where one card needs another's result.
 
    Link each card to the relevant step number and file. For this example, use `--ref openspec/changes/observation-export/tasks.md` when creating a card. A board with a compatible adapter also offers **Create task from this file**. In **Materials > Milestones**, choose **Active**, **Completed** or **Archived**, then open a milestone to read its document and follow any OpenSpec links. Use **Task map** to see the goal and linked work grouped by status.
 
-4. **Assign ready work.** When you authorize implementation, the coordinator uses the planning skill to decide who does the work and when parallel execution helps. Each executor receives its card, checkout, permitted changes and acceptance criteria. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
+4. **Assign ready work.** When you authorize implementation, the coordinator assigns ready work under the project's workflow, using the dedicated planning agent's results. Each executor receives its task context, checkout, permitted changes and acceptance criteria. To launch a BB thread from a card, the board needs a compatible project adapter and **Allow project commands** enabled.
 
-5. **Check the result.** The assignee checks the acceptance criteria, and the designated card writer records the evidence or blocker. The coordinator checks the saved result, marks the verified steps in `tasks.md` and follows the project's review and archive process for the change. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Archiving the milestone is a separate Backlog action.
+5. **Check the result.** The assignee returns the result and verification evidence. The dedicated planning agent records it, checks only proven criteria and steps in `tasks.md`, and returns the saved result to the coordinator. A parent card stays **Blocked** while any child is unfinished. Once the children finish, check the parent's own criteria and resolve remaining blockers before marking it **Done**. Backlog determines milestone completion from its linked tasks. Keep completed cards as Done until the whole milestone closes; archive its cards together through the dedicated agent. OpenSpec follows its own project review and archive workflow.
 
 ### Graph and source links
 
@@ -159,7 +172,7 @@ On a shared board, **View project** keeps the Graph section open and switches to
 
 #### Ask an agent
 
-In a BB session that exposes the `planning_knowledge` tool, ask a question such as “Why did we change how observation exports work, and which requirement applies now?” The tool searches the board connected to the thread's project. It can read a result and return its source and direct connections for the agent to cite.
+Ask the dedicated planning agent a question such as “Why did we change how observation exports work, and which requirement applies now?” In a session exposing `planning_knowledge`, that agent can search the connected board, read a result and return its source and direct connections. Coordinators and other agents use this handoff unless the owner directly authorizes their specific planning operation.
 
 #### Open a source from Memory Explorer
 

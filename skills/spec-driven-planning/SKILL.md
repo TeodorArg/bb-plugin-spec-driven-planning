@@ -5,6 +5,10 @@ description: Set up Spec-Driven Planning in chat, connect BB projects to shared 
 
 # Spec-Driven Planning
 
+## Planning role and access
+
+Use this skill as the dedicated Backlog.md/OpenSpec agent under the project's role, commands and permissions. Route every planning operation, including reads, searches, checks, card updates and archival, through that agent. Coordinators and other executors send requests and evidence and receive the saved result; they do not access planning directly unless the owner explicitly authorizes their specific action. General delivery or Git permission does not grant that exception. Preserve the project's existing board mode, history and editing tools.
+
 ## Install from a local plugin checkout
 
 1. Get the absolute path of the registered BB project that will host the board. In the plugin checkout, run the installer with that path. This route uses the `bb` and `npm` commands on the host.
@@ -56,7 +60,7 @@ Speak the user's language. Each board has a folder for its tasks and specificati
    Setup builds a patched copy of [Backlog.md](https://github.com/MrLesk/Backlog.md) and installs the [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) from its pinned upstream package. Both run from `.local-runtime/backlog-kanban/bin/` in the board folder. The installer fetches its own pnpm and Bun. It requires Node.js 22.12 or later, Bash, curl, tar, patch, shasum and access to GitHub and the npm registry. Global installations of Backlog.md, OpenSpec, pnpm and Bun are optional.
 6. Wait for the command to finish and read the result. Report which projects use each board and which folders finished setup. If a command fails, include the folder and the returned reason. A new shared board includes the selected child projects in its Backlog.md project list. On an existing board, check the configured project names before assigning a task.
 
-BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.6.1/README.md#project-colors-and-icons).
+BB supplies project names and checkout paths. ThreadPalette is optional and provides the colors and icons for project badges. For setup, see [Project colors and icons](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/blob/v0.7.0/README.md#project-colors-and-icons).
 
 ### Project navigation shortcuts
 
@@ -98,11 +102,11 @@ The author follows the project's schema to draft the proposal, requirements, des
 
 ### Create the approved work on the board
 
-1. The coordinator reads the approved steps and the board's existing milestones, cards, references and criteria. Match by project, change file, step and intended result. Check the text when a step has been renumbered. Resolve ambiguous matches before writing the affected cards. On a retry, check what the previous attempt already saved.
+1. The dedicated planning agent receives the approved scope from the coordinator and reads the steps and existing milestones, cards, references and criteria. Match by project, change file, step and intended result. Check the text when a step has been renumbered. Resolve ambiguous matches before writing the affected cards. On a retry, check what the previous attempt already saved.
 2. Group steps by independently verifiable result. Reuse or extend a milestone when approved changes contribute to its outcome. Create a milestone when a separate outcome needs several cards managed together or the board requires one. Give each new milestone a short goal and a link to its OpenSpec source. For example, generating a CSV and adding its download can be separate assignments in one milestone for sharing observations. Use a parent and children when the work needs separate assignments or dependencies. Respect the board's project boundaries for parent-child links. When tasks in different modules cannot share a parent, link them to the change and record supported dependencies.
 
    Keep assignments, status, acceptance criteria and evidence in Backlog cards. Give each executable card its board-relative source path, step numbers and known dependencies. Follow the board's required fields and status rules. Keep parents with unfinished children Blocked and list those child IDs in the parent notes. Preserve previous results and unrelated edits. If a criterion changes, reassess its evidence before carrying its checkmark forward.
-3. The authorized card writer records the approved work using the board's supported CLI or API. On a shared board, pass its configured project name. For example, once the file exists and the coordinator has confirmed the card is missing:
+3. The dedicated planning agent records the approved work using the board's supported CLI or API. On a shared board, pass its configured project name. For example, once the file exists and that agent has confirmed the card is missing:
 
    ```sh
    "$backlog" task create "Export observations" --assignee @sam \
@@ -113,10 +117,27 @@ The author follows the project's schema to draft the proposal, requirements, des
    For an existing card missing the reference, use `"$backlog" task edit TASK-ID --add-ref openspec/changes/observation-export/tasks.md`. Use the fields supported by the chosen operation, including the actual author and current revision where required. For operations supporting retry IDs, reuse the original ID when retrying the identical request. On a conflict, reread the current values and preserve concurrent edits before submitting a revised request.
 4. Compare the saved cards to the approved steps. Report the milestone if one was used and the public task IDs exactly as the board returns them, including any module prefix, what each card covers, and any unresolved blockers. Continue directly to execution when the owner's authorization includes it.
 
+### Record and read portable task attribution
+
+On a portable board without a project adapter, use the existing Implementation Notes workflow to record verified attribution according to that project's contract. The plugin does not require all four entries on every card. When these labels are used, preserve the exact Russian text, colon and bold markers; do not translate them with the interface language:
+
+| Label | What the writer records |
+| --- | --- |
+| `**Источник поручения:**` | The actual source of the request. |
+| `**Координатор:**` | The verified coordinator's full BB thread reference. |
+| `**Создано:**` | The verified creator's full BB thread reference. |
+| `**Изменено:**` | The actual edit information supported by the board's workflow. |
+
+Start each label on a separate line. Blank lines between entries are optional. Put the full `@thread:thr_` reference immediately after the coordinator or creator label, with only spaces or tabs between the label and reference. The portable People reader displays that token alone, excluding trailing punctuation, comments, commands or other links. A missing or conflicting creator reference remains unknown. If Notes does not resolve a coordinator, the reader preserves an existing explicit coordinator field; without either source the role remains unknown. Portable mode does not infer a coordinator from an assignee. This read fallback does not make nonstandard frontmatter editable by the portable writer; do not add fields to obtain attribution.
+
+Read the actual request and creation evidence before filling these entries. The request source, assignee and editor are not substitutes for the creator. Do not assign the current agent retroactively to an unknown role. Use the project's existing Notes-writing commands; do not add attribution frontmatter or manufacture creation/history events. Preserve existing Notes and other card content when editing. After an authorized real edit, verify that the intended fields changed and the attribution and unrelated content were preserved; reuse sufficient existing evidence.
+
+This is a display contract for portable boards, not a replacement for a project adapter's role sources or history. Preserve those existing workflows. Do not claim a portable edit was verified from a parser-only check or an unexecuted test.
+
 ### Execute and verify
 
 When the task classification calls for an executor, the coordinator provides the task ID, repository and checkout, exact source, relevant steps and excerpts, acceptance criteria, decisions, open constraints, write scope and permitted actions. Executors work independently within their assignments. Follow the shared classification rule for parallel execution and keep write scopes disjoint. Identify the authorized writer for each card and shared planning file. A compatible project adapter with project commands enabled can prepare the handoff and launch an executor. Otherwise use the project's authorized execution route.
 
-The author checks the work using the project's conventions and documents the result, sources, evidence for each acceptance criterion and any remaining blockers. An assigned executor returns those details to the coordinator for assessment. Record the accepted result, evidence, verified criteria, status and blockers in the card. Then check only the steps in `tasks.md` that the evidence supports. The assigned executor or coordinator makes each update within the board's write permissions.
+The author checks the work using the project's conventions and returns the result, sources, evidence for each acceptance criterion and any remaining blockers to the coordinator. The dedicated planning agent records the accepted result and updates only proven criteria, statuses and steps in `tasks.md` within the board's permissions, then returns the saved result. Other executors do not update planning directly without the owner's specific direct authorization.
 
-After all children finish, verify the parent's own criteria and resolve any remaining blockers before marking it Done. Reconcile milestone completion from its member cards under the board's Backlog rules. Archiving a milestone is a separate Backlog operation. Run `"$openspec" validate observation-export --type change --strict` to check the change files. Follow the project's review and archive process. Merge, release, publication and deployment require authorization for those actions.
+After all children finish, verify the parent's own criteria and resolve any remaining blockers before marking it Done. Reconcile milestone completion from its member cards under the board's Backlog rules. Keep completed cards as Done until the whole milestone closes; archive its cards together through the dedicated agent rather than separately. OpenSpec archival follows its own project workflow and does not inherit that card-only timing rule. Run `"$openspec" validate observation-export --type change --strict` to check the change files. Follow the project's review and archive process. Merge, release, publication and deployment require authorization for those actions.

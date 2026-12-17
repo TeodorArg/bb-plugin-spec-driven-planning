@@ -3,6 +3,7 @@ import { useBoardLocale } from './locales/board';
 import { en } from './locales/en/task-metadata';
 import { ru } from './locales/ru/task-metadata';
 import './task-metadata.css';
+import {portableAttribution} from './task-attribution';
 
 const messages = {en, ru};
 
@@ -33,7 +34,7 @@ export function CardAssignees({task}: {task: Task}) {
  return <small className="card-assignees">{copy.assigned} · {names || copy.unassigned}</small>;
 }
 
-export function TaskPeople({task}: {task: Task}) {
+export function TaskPeople({task,portable=false}: {task: Task;portable?:boolean}) {
  const copy = messages[useBoardLocale()];
  const assigned = fieldStrings(task.fields.assignee);
  const designated = fieldStrings(task.fields.coordinator);
@@ -42,10 +43,11 @@ export function TaskPeople({task}: {task: Task}) {
   change?.field === 'created' && change.before === null && (change.after === task.publicId || change.after === task.id)));
  const edited = [...task.history].reverse().find(event => Array.isArray(event?.changes) && event.changes.some((change: {field?: string}) => change?.field && change.field !== 'created'));
  const reporter = fieldStrings(task.fields.reporter);
+ const attribution = portable ? portableAttribution(task.sections['implementation notes']) : undefined;
  return <section className="task-people"><h3>{copy.people}</h3><dl>
   <dt>{copy.assigned}</dt><dd>{assigned.join(', ') || copy.unassigned}</dd>
-  <dt>{copy.coordinator}</dt><dd>{coordinators.join(', ') || copy.coordinatorMissing}</dd>
-  <dt>{copy.creator}</dt><dd>{created?.actor || copy.unknown}</dd>
+  <dt>{copy.coordinator}</dt><dd>{(portable ? attribution?.coordinator || designated.join(', ') : coordinators.join(', ')) || copy.coordinatorMissing}</dd>
+  <dt>{copy.creator}</dt><dd>{(portable ? attribution?.creator : created?.actor) || copy.unknown}</dd>
   {reporter.length > 0 && <><dt>{copy.reporter}</dt><dd>{reporter.join(', ')}</dd></>}
   {edited && <><dt>{copy.editor}</dt><dd>{edited.actor || copy.unknown}</dd></>}
  </dl></section>;

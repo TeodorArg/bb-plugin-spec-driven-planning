@@ -47,6 +47,7 @@ export const ru = {
   priority: "Приоритет",
   select: "Выберите",
   labels: "Метки",
+  externalDependency: "Внешняя зависимость",
   milestone: "Веха",
   selectMilestone: "Выберите веху",
   milestoneException: "Основание согласованного исключения для вехи",

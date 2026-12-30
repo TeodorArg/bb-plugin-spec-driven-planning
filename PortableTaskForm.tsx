@@ -53,6 +53,7 @@ export function PortableTaskForm({task, board, projects, defaultProject, fixedPr
   const index = board.catalog.priorities.findIndex(p => p.toLowerCase() === original.priority.toLowerCase());
   priorityOptions.splice(index < 0 ? priorityOptions.length : index, 0, original.priority);
  }
+ const labelOptions = [...new Set([...board.catalog.labels, ...original.labels, ...values.labels])];
  const keys = ['title','status','priority','assignee','labels','milestone'] as const;
  const fieldLabels = {title:copy.title, status:copy.status, priority:copy.priority, assignee:copy.assignees, labels:copy.labels, milestone:copy.milestone};
  const changed = keys.filter(key => JSON.stringify(values[key]) !== JSON.stringify(original[key]));
@@ -106,9 +107,9 @@ export function PortableTaskForm({task, board, projects, defaultProject, fixedPr
     <PriorityOptions priorities={priorityOptions} />
    </select></label>
    <label>{copy.assignees}<input value={values.assignee} required={strict} placeholder={copy.commaSeparated} onChange={e => set('assignee',e.target.value)} /></label>
-   {strict && <><label>{copy.labels}<select required multiple value={values.labels} onChange={e => set('labels', Array.from(e.target.selectedOptions, o => o.value))}>
-    {board.catalog.labels.map(label => <option key={label}>{label}</option>)}</select></label>
-    <label>{copy.milestone}<select value={values.milestone} onChange={e => set('milestone',e.target.value)}><option value="">{copy.selectMilestone}</option>
+   {(strict || board.catalog.labels.length > 0) && <label>{copy.labels}<select required={strict} multiple value={values.labels} onChange={e => set('labels', Array.from(e.target.selectedOptions, o => o.value))}>
+    {labelOptions.map(label => <option key={label}>{label}</option>)}</select></label>}
+   {strict && <><label>{copy.milestone}<select value={values.milestone} onChange={e => set('milestone',e.target.value)}><option value="">{copy.selectMilestone}</option>
      {original.milestone && !board.catalog.milestones.some(m => m.id === original.milestone) && <option>{original.milestone}</option>}
      {board.catalog.milestones.map(m => <option key={m.id} value={m.id}>{m.title} ({m.id})</option>)}</select></label>
     {needsException && <label>{copy.milestoneException}<input required value={values.exception} onChange={e => set('exception',e.target.value)} /></label>}</>}

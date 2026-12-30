@@ -45,6 +45,7 @@ export const en = {
   priority: "Priority",
   select: "Select",
   labels: "Labels",
+  externalDependency: "External dependency",
   milestone: "Milestone",
   selectMilestone: "Select a milestone",
   milestoneException: "Approval reference for a milestone exception",

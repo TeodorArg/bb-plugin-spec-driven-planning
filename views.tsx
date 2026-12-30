@@ -22,10 +22,27 @@ export function Status({ status }: { status: string }) {
  return <span className="chip status-chip" data-tone={tone(status)}>{status || copy.noStatus}</span>;
 }
 
+function isExternalBlocker(task: Task) {
+ return task.status === 'Blocked' && fieldStrings(task.fields.labels).includes('blocked-external');
+}
+
+function ExternalBlocker({ task }: { task: Task }) {
+ const copy = useBoardCopy();
+ const lines = (task.sections['implementation notes'] ?? '').split(/\r?\n/).filter(line => /^External blocker:/.test(line));
+ const reason = lines.length === 1 ? lines[0].match(/^External blocker: (\S.*)$/)?.[1].trim() : undefined;
+ return <>
+  <span className="chip external-blocker-chip">{copy.externalDependency}</span>
+  {reason && <span className="external-blocker-reason">{reason}</span>}
+ </>;
+}
+
 export function Tags({ task }: { task: Task }) {
+ const external = isExternalBlocker(task);
  return <span className="chips">
   {fieldStrings(task.fields.priority).map(p => <Priority key={'priority-' + p} value={p} />)}
-  {fieldStrings(task.fields.labels).map(label => <span className="chip label-chip" key={label}>{label}</span>)}
+  {fieldStrings(task.fields.labels).map(label => external && label === 'blocked-external'
+   ? <ExternalBlocker task={task} key={label} />
+   : <span className="chip label-chip" key={label}>{label}</span>)}
  </span>;
 }
 
@@ -47,7 +64,7 @@ export function Kanban({ projects, tasks, selected, choose, statuses, parentIds 
    const column = tasks.filter(t => t.status === status);
    return <section className="column" key={status} data-tone={tone(status)}>
     <h2>{status || copy.noStatus}<span className="column-count">{column.length}</span></h2>
-    {column.map(t => <button className={'task ' + (selected === t.publicId ? 'selected' : '')} key={t.path} onClick={() => choose(t)} aria-pressed={selected === t.publicId} data-tone={tone(t.status)}>
+    {column.map(t => <button className={'task ' + (selected === t.publicId ? 'selected' : '')} key={t.path} onClick={() => choose(t)} aria-pressed={selected === t.publicId} data-tone={tone(t.status)} data-external-blocker={isExternalBlocker(t) || undefined}>
      <span className="card-top"><span className="id">{t.publicId}</span><ProjectBadge projects={projects} project={t.module} /></span>
      <span className="task-title">{t.title}</span>
      <Tags task={t} />
@@ -67,7 +84,7 @@ export function TaskTable({ projects, tasks, selected, choose }: ViewsProps) {
  if (!tasks.length) return <p className="empty-state">{copy.emptySelection}</p>;
  return <div className="table-scroll"><table className="task-table" aria-label={copy.taskTable}>
   <thead><tr>{[copy.task, copy.status, copy.priorityAndLabels, copy.assignees, copy.checklist].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
-  <tbody>{tasks.map(t => <tr key={t.path} className={selected === t.publicId ? 'selected' : ''}>
+  <tbody>{tasks.map(t => <tr key={t.path} className={selected === t.publicId ? 'selected' : ''} data-external-blocker={isExternalBlocker(t) || undefined}>
    <td><button className="table-open" aria-pressed={selected === t.publicId} onClick={() => choose(t)}><span className="id">{t.publicId}</span><strong>{t.title}</strong></button><ProjectBadge projects={projects} project={t.module} />{t.storage !== 'active' && <small>{storageLabel(t.storage, copy.storage)}</small>}</td>
    <td><Status status={t.status} /></td><td><Tags task={t} /></td>
    <td>{fieldStrings(t.fields.assignee).join(', ') || copy.unassigned}</td><td><Checks task={t} /></td>
@@ -141,10 +158,11 @@ export function Overview({ tasks, statuses, openStatus, openTask }: { tasks: Tas
      {blocked.map(t => {
       const blockerNote = t.sections['implementation notes']?.match(/Child blocker:.*/)?.[0];
       return <li key={t.path}>
-       <button type="button" className="overview-blocked-row" onClick={() => openTask(t)}>
+       <button type="button" className="overview-blocked-row" data-external-blocker={isExternalBlocker(t) || undefined} onClick={() => openTask(t)}>
         <span className="overview-blocked-task">
          <span className="id">{t.publicId}</span>
          <strong>{t.title}</strong>
+         {isExternalBlocker(t) && <span className="chips"><ExternalBlocker task={t} /></span>}
          {blockerNote && <small>{blockerNote}</small>}
         </span>
         <span className="overview-arrow" aria-hidden="true">›</span>

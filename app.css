@@ -212,6 +212,14 @@
 .sdp .status-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .sdp .label-chip { --label: color-mix(in srgb, #ae8bd4 55%, var(--ink)); }
 .sdp .label-chip { color: var(--label); background: color-mix(in srgb, var(--label) 13%, var(--page)); }
+.sdp .external-blocker-chip {
+  color: var(--ink);
+  background: color-mix(in srgb, #c78324 24%, var(--page));
+  border: 1px solid color-mix(in srgb, #c78324 65%, var(--ink));
+}
+.sdp .external-blocker-reason { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: 12px; }
+.sdp :is(.task, .overview-blocked-row)[data-external-blocker] { border-inline-start: 3px solid #c78324; }
+.sdp .task-table tr[data-external-blocker] > td:first-child { border-inline-start: 3px solid #c78324; }
 .sdp .priority-chip { color: var(--ink); border: 1px solid var(--line); background: transparent; }
 .sdp .task-meta, .sdp .progress { color: var(--subtle); font-size: 12px; }
 .sdp .task-meta { margin-top: 8px; }

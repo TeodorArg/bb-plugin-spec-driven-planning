@@ -2,7 +2,7 @@
 
 Plan work in BB with a Backlog.md task board and the OpenSpec files that explain what needs to change. Select a card to see its assignees and acceptance criteria, or open a milestone to see which tasks are still in progress. A board can belong to one project or serve several checkouts.
 
-[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [Overview](#overview) · [5. Work from a spec](#5-work-from-a-spec) · [Graph and source links](#graph-and-source-links) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
+[1. Install](#1-install-the-plugin) · [2. Connect projects](#2-connect-projects) · [3. Set up a board](#3-set-up-a-board) · [4. Create a task](#4-create-and-edit-a-task) · [External dependencies](#external-dependencies) · [Overview](#overview) · [5. Work from a spec](#5-work-from-a-spec) · [Graph and source links](#graph-and-source-links) · [ThreadPalette](#project-colors-and-icons) · [Settings](#settings) · [Credits](#credits-and-licenses)
 
 ## 1. Install the plugin
 
@@ -11,7 +11,7 @@ Plan work in BB with a Backlog.md task board and the OpenSpec files that explain
 Install the tagged release on your BB host:
 
 ```sh
-bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.7.1
+bb plugin install git:https://github.com/TeodorArg/bb-plugin-spec-driven-planning.git@v0.8.0
 ```
 
 For a single project, use its registered checkout path to connect it and set up the board tools:
@@ -26,7 +26,7 @@ Open **Spec-Driven Planning** in BB. On a new board, [create a task](#4-create-a
 
 ![Kanban board with tasks grouped by status in a fictional observatory project](screenshots/board.png)
 
-To build from source, extract the [v0.7.1 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.7.1.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
+To build from source, extract the [v0.8.0 source archive](https://github.com/TeodorArg/bb-plugin-spec-driven-planning/archive/refs/tags/v0.8.0.tar.gz) to a directory you will keep on the BB host. In the directory containing `install.sh`, run the installer with your registered checkout path. It builds the plugin, installs it from that directory and runs board setup.
 
 ```sh
 ./install.sh "/absolute/path/to/your/bb-project"
@@ -88,15 +88,29 @@ For a Git-backed board, use its existing CLI or its configured project adapter. 
 ## 4. Create and edit a task
 
 1. On a newly set up board, choose **Tasks > Board > New task** and enter a title, such as “Export a night of observations”.
-2. Choose a priority and enter the assignee's name. On a shared board, check **Task project**. If the form requires labels, select at least one. For a required milestone, select it or enter the approval reference for an exception.
+2. Choose a priority and enter the assignee's name. On a shared board, check **Task project**. Select applicable labels from the board's catalog when available. Labels are optional unless the board requires them. For a required milestone, select it or enter the approval reference for an exception.
 3. Select **Create**. Open the new card and choose **Edit task**. Change its status, title, priority or assignees, then select **Save**.
 4. Use **Tasks > Table** to compare assignees, priorities and labels across cards. Open **Overview** for the matching task count, checklist progress, distribution by status and blocked tasks. High, Medium and Low use red, amber and green badges. The priority menus also support your board's custom values.
 
-Child cards show **Subtask of** with their parent task ID on the board. The standard project, status, priority, label and milestone selects use the board's available values.
+Child cards show **Subtask of** with their parent task ID on the board. The standard project, status, priority, label and milestone selects use the board's available values. The portable form offers configured labels even when `require_task_metadata` is off. Showing the control does not make labels mandatory.
+
+### External dependencies
+
+Keep a task **Blocked** while a verified current dependency outside the project prevents its next required step. This includes waiting for an external resource or for upstream action on a pull request. Add the exact label `blocked-external` and keep one standalone line in **Implementation Notes**:
+
+```text
+External blocker: <short current reason>
+```
+
+Write the marker without indentation, bullets or bold formatting. Replace the placeholder with the verified reason. Record the evidence, what action or result unblocks the task, and a link when known in the surrounding Notes. The dedicated planning agent uses the board's supported tools and preserves existing history. A local child dependency alone or a PR mention does not establish an external blocker.
+
+Only the exact combination of status `Blocked` and label `blocked-external` receives the external accent and the **External dependency** badge (**Внешняя зависимость** in Russian). On the Board, Table, task details and Overview's blocked-task list, the badge replaces the plain label chip and shows the short reason from that one line. If the line is missing, empty, malformed or duplicated, the badge still appears without a reason. The display does not infer reasons from other prose or URLs. Other statuses receive no external emphasis.
+
+When evidence confirms resolution, remove the current `External blocker:` line and `blocked-external` label, preserve the dependency and resolution history elsewhere in Notes, and check for remaining blockers before changing status. Child blockers remain subject to the existing parent rules. This convention adds no status, schema or automatic polling. Assignment, other labels, counts, filters, editing and access rules keep their existing behavior.
 
 ### Overview
 
-Open **Overview** for a summary matching the project and search filters. It includes active, completed, archived and draft tasks; the Board's status filter and **Include completed tasks, archives and drafts** checkbox do not narrow these totals. Select a status row to open that filtered board view, or select an active blocked task to open its details. The blocked-task list also shows a recorded child blocker when the task contains one.
+Open **Overview** for a summary matching the project and search filters. It includes active, completed, archived and draft tasks. The Board's status filter and **Include completed tasks, archives and drafts** checkbox do not narrow these totals. Select a status row to open that filtered board view, or select an active blocked task to open its details. The blocked-task list also shows a recorded child blocker when the task contains one, alongside any [external dependency](#external-dependencies).
 
 ![Overview with task counts, status rows and blocked tasks in a fictional observatory project](screenshots/overview.png)
 
@@ -115,7 +129,7 @@ If `require_task_metadata` is enabled, also add `--label` with at least one labe
 
 ### Who does what?
 
-The coordinator supplies the request and evidence to the dedicated planning agent, which records the card and acceptance criteria using the project's prescribed tools and permissions. The project defines what **Assignee** means and who performs and verifies the work. The card's **People** section keeps assignment, coordination and authorship separate.
+The coordinator supplies the request and evidence to the dedicated planning agent, which records the card and acceptance criteria using the project's prescribed tools and permissions. The project defines what **Assignee** means and who performs and verifies the work. The card's **People** section keeps assignment, coordination and authorship separate. When creating or updating a card, the agent follows that assignment contract, records verified coordinator and creator information through the existing workflow, and uses applicable catalog labels where supported. Unknown attribution stays unknown. Requirements specific to a board remain in that board's instructions.
 
 On a portable board without a project adapter, **People** can read the coordinator and creator from these exact labels in **Implementation Notes**. These entries are project conventions, not four required fields on every card. The labels remain in Russian in both interface languages:
 
